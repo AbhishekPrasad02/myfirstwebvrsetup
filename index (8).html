@@ -1,0 +1,494 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Block Room</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+:root{color-scheme:light;--ink:#10283a;--sky:#6cb8e6;--go:#d9381e}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;overflow:hidden;background:var(--sky);color:var(--ink);font:16px/1.45 system-ui,sans-serif}
+canvas{position:fixed;inset:0;display:block;touch-action:none}
+button{font:600 16px/1 inherit;font-family:inherit;min-height:44px;padding:0 16px;border:0;border-radius:10px;background:#fff;color:var(--ink);cursor:pointer}
+button:focus-visible{outline:3px solid var(--ink);outline-offset:2px}
+button[aria-pressed=true]{background:var(--ink);color:#fff}
+#top{position:fixed;z-index:1;left:20px;top:16px;max-width:min(440px,calc(100% - 40px));pointer-events:none}
+#top *{pointer-events:auto}
+h1{margin:0 0 4px;font-size:34px;line-height:1.05}
+p{margin:0 0 12px}
+#enter{display:flex;flex-wrap:wrap;gap:8px}
+#enter button{min-height:52px;font-size:18px;background:var(--go);color:#fff}
+#enter button+button{background:var(--ink)}
+#bar{position:fixed;z-index:1;left:0;right:0;bottom:0;padding:12px 16px;display:flex;flex-wrap:wrap;gap:8px;justify-content:center}
+#bar .c{width:44px;padding:0;border:3px solid #fff}
+#bar .c[aria-pressed=true]{border-color:var(--ink)}
+</style>
+<script type="importmap">
+{"imports":{
+ "three":"https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.js",
+ "three/addons/":"https://cdn.jsdelivr.net/npm/three@0.180.0/examples/jsm/"
+}}
+</script>
+</head>
+<body>
+<div id="top">
+  <h1>Block Room</h1>
+  <p id="msg">Loading the 3D scene…</p>
+  <div id="enter"></div>
+</div>
+<div id="bar"></div>
+
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+
+/* ---------- Things you will probably want to change ---------- */
+const CELL = 0.05;                              // grid step in metres
+const SIZES = { S: 1, M: 2, L: 4 };             // cube edge in cells: 5, 10, 20 cm
+const COLORS = ['#e23d28', '#f58a1f', '#f7c91e', '#3da35d', '#2a7de1', '#7b4bc4', '#f4f1ea', '#2b2f36'];
+const TABLE = { x: -7, y: 15, z: -19, w: 14, h: 1, d: 14 }; // in cells: 70 cm wide, top at 80 cm
+const MAX_BLOCKS = 1000;
+const PINCH_ON = 0.018, PINCH_OFF = 0.035;      // thumb-to-index distance in metres
+const GRAB_REACH = 0.03;                        // how close to a block a pinch must be
+const SAVE_KEY = 'block-room-v1';
+
+/* ---------- State. A block is {x,y,z,s,c}: lowest corner and size in cells, colour index ---------- */
+let blocks = load();
+let size = 'M', color = 0, float = false, erase = false;
+const history = [];
+
+function load() {
+  try {
+    const a = JSON.parse(localStorage.getItem(SAVE_KEY));
+    if (Array.isArray(a)) return a.filter(b => [b.x, b.y, b.z, b.s, b.c].every(Number.isInteger) && COLORS[b.c]).slice(0, MAX_BLOCKS);
+  } catch {}
+  return [{ x: -3, y: 16, z: -14, s: 2, c: 4 }, { x: -1, y: 16, z: -14, s: 2, c: 2 }, { x: -2, y: 18, z: -14, s: 2, c: 0 }];
+}
+const remember = snapshot => { history.push(snapshot); if (history.length > 100) history.shift(); };
+function changed() {
+  drawBlocks();
+  try { localStorage.setItem(SAVE_KEY, JSON.stringify(blocks)); } catch {}
+}
+function undo() { if (history.length) { blocks = history.pop(); changed(); } }
+function clearAll() { if (blocks.length) { remember(blocks.slice()); blocks = []; changed(); } }
+
+/* ---------- Grid rules ---------- */
+const overlap = (a, as, b, bs) => a < b + bs && b < a + as;
+const hits = (x, y, z, s, b) => overlap(x, s, b.x, b.s) && overlap(y, s, b.y, b.s) && overlap(z, s, b.z, b.s);
+const hitsTable = (x, y, z, s) => overlap(x, s, TABLE.x, TABLE.w) && overlap(y, s, TABLE.y, TABLE.h) && overlap(z, s, TABLE.z, TABLE.d);
+const free = (x, y, z, s) => y >= 0 && !hitsTable(x, y, z, s) && !blocks.some(b => hits(x, y, z, s, b));
+// True when any face rests against another block, the table or the floor.
+const touches = (x, y, z, s) => y === 0 ||
+  [[1, 0, 0], [-1, 0, 0], [0, 1, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]].some(([i, j, k]) => blocks.some(b => hits(x + i, y + j, z + k, s, b))) ||
+  hitsTable(x, y - 1, z, s);
+
+const NEAR = [];
+for (let i = -6; i <= 6; i++) for (let j = -6; j <= 6; j++) for (let k = -6; k <= 6; k++) NEAR.push([i, j, k, i * i + j * j + k * k]);
+NEAR.sort((a, b) => a[3] - b[3]);
+
+// Where a cube centred at p (metres) would land.
+function landing(p, s) {
+  const x0 = Math.round(p.x / CELL - s / 2), y0 = Math.max(0, Math.round(p.y / CELL - s / 2)), z0 = Math.round(p.z / CELL - s / 2);
+  let hit = NEAR.find(([i, j, k]) => free(x0 + i, y0 + j, z0 + k, s));
+  let [x, y, z] = hit ? [x0 + hit[0], y0 + hit[1], z0 + hit[2]] : [x0, y0, z0];
+  while (!free(x, y, z, s)) y++;
+  if (!float) while (!touches(x, y, z, s)) y--;
+  return { x, y, z, s };
+}
+function place(b) {
+  if (blocks.length >= MAX_BLOCKS) return;
+  blocks = [...blocks, b];
+  changed();
+}
+
+/* ---------- Scene ---------- */
+const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.shadowMap.enabled = true;
+renderer.xr.enabled = true;
+renderer.xr.setReferenceSpaceType('local-floor');
+document.body.prepend(renderer.domElement);
+
+const SKY = new THREE.Color('#6cb8e6');
+const scene = new THREE.Scene();
+scene.background = SKY;
+const camera = new THREE.PerspectiveCamera(50, 1, 0.02, 60);
+const orbit = new OrbitControls(camera, renderer.domElement);
+orbit.maxPolarAngle = 1.55; orbit.minDistance = 0.3; orbit.maxDistance = 6;
+function homeCamera() { camera.position.set(0.55, 1.6, 0.75); orbit.target.set(0, 0.85, -0.6); orbit.update(); }
+homeCamera();
+
+// Everything you build lives in `room`, which is moved to face you when a session starts.
+const room = new THREE.Group();
+scene.add(room);
+room.add(new THREE.HemisphereLight('#ffffff', '#5b7f99', 2));
+const sun = new THREE.DirectionalLight('#fff4e0', 2.4);
+sun.position.set(1, 3, 0.6); sun.target.position.set(0, 0.7, -0.6);
+sun.castShadow = true; sun.shadow.mapSize.set(1024, 1024);
+Object.assign(sun.shadow.camera, { left: -1.6, right: 1.6, top: 1.6, bottom: -1.6, near: 0.1, far: 6 });
+sun.shadow.normalBias = 0.004;
+room.add(sun, sun.target);
+
+const floor = new THREE.Mesh(new THREE.CircleGeometry(5, 64), new THREE.MeshStandardMaterial({ color: '#2f7fa8', roughness: 1 }));
+floor.rotation.x = -Math.PI / 2; floor.receiveShadow = true;
+const shadowFloor = new THREE.Mesh(floor.geometry, new THREE.ShadowMaterial({ opacity: 0.3 })); // passthrough: only the shadow
+shadowFloor.rotation.x = -Math.PI / 2; shadowFloor.receiveShadow = true; shadowFloor.visible = false;
+room.add(floor, shadowFloor);
+
+const table = new THREE.Mesh(
+  new RoundedBoxGeometry(TABLE.w * CELL, TABLE.h * CELL, TABLE.d * CELL, 2, 0.003),
+  new THREE.MeshStandardMaterial({ color: '#f3dcb8', roughness: 0.8 }));
+table.position.set((TABLE.x + TABLE.w / 2) * CELL, (TABLE.y + TABLE.h / 2) * CELL, (TABLE.z + TABLE.d / 2) * CELL);
+table.receiveShadow = table.castShadow = true;
+const grid = new THREE.GridHelper(TABLE.w * CELL, TABLE.w / 2, '#b98f56', '#d0ab77');
+grid.position.y = CELL / 2 + 0.0005; grid.scale.setScalar(0.99);
+table.add(grid);
+room.add(table);
+
+const cubeGeo = new RoundedBoxGeometry(1, 1, 1, 2, 0.05);
+const mats = COLORS.map(c => new THREE.MeshStandardMaterial({ color: c, roughness: 0.55 }));
+const pile = new THREE.InstancedMesh(cubeGeo, new THREE.MeshStandardMaterial({ roughness: 0.55 }), MAX_BLOCKS);
+pile.castShadow = pile.receiveShadow = true; pile.frustumCulled = false;
+room.add(pile);
+const M = new THREE.Matrix4(), C = new THREE.Color();
+const centre = (b, out = new THREE.Vector3()) => out.set(b.x + b.s / 2, b.y + b.s / 2, b.z + b.s / 2).multiplyScalar(CELL);
+function drawBlocks() {
+  const v = new THREE.Vector3();
+  blocks.forEach((b, i) => {
+    const e = b.s * CELL - 0.0006;
+    centre(b, v);
+    pile.setMatrixAt(i, M.makeScale(e, e, e).setPosition(v));
+    pile.setColorAt(i, C.set(COLORS[b.c]));
+  });
+  pile.count = blocks.length;
+  pile.instanceMatrix.needsUpdate = true;
+  if (pile.instanceColor) pile.instanceColor.needsUpdate = true;
+  pile.computeBoundingSphere();
+}
+drawBlocks();
+
+const edgeGeo = new THREE.EdgesGeometry(new THREE.BoxGeometry(1, 1, 1));
+function makeGhost() {
+  const g = new THREE.Mesh(new THREE.BoxGeometry(1, 1, 1), new THREE.MeshBasicMaterial({ color: '#fff', transparent: true, opacity: 0.35, depthWrite: false }));
+  g.add(new THREE.LineSegments(edgeGeo, new THREE.LineBasicMaterial({ color: '#10283a' })));
+  g.visible = false; room.add(g);
+  return g;
+}
+function showGhost(g, b, grow = 0) { centre(b, g.position); g.scale.setScalar(b.s * CELL + grow); g.visible = true; }
+
+/* ---------- Sound: hands get no vibration, so a click confirms each action ---------- */
+let audio;
+function click(freq) {
+  if (!audio) return;
+  const o = audio.createOscillator(), g = audio.createGain(), t = audio.currentTime;
+  o.frequency.setValueAtTime(freq, t); o.frequency.exponentialRampToValueAtTime(freq / 2, t + 0.07);
+  g.gain.setValueAtTime(0.2, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.09);
+  o.connect(g).connect(audio.destination); o.start(t); o.stop(t + 0.1);
+}
+
+/* ---------- In-headset panels: cubes on the left, tools on the right ---------- */
+const panels = new THREE.Group();
+panels.visible = false;
+room.add(panels);
+const buttons = [];
+
+function makePanel(x, angle, w, h) {
+  const p = new THREE.Group();
+  p.position.set(x, 1.08, -0.42); p.rotation.set(-0.25, angle, 0, 'YXZ');
+  const back = new THREE.Mesh(new RoundedBoxGeometry(w, h, 0.01, 2, 0.005), new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 0.9 }));
+  back.position.z = -0.03; p.add(back); panels.add(p);
+  return p;
+}
+function makeButton(panel, x, y, w, h, label, active, action) {
+  const cv = document.createElement('canvas'); cv.width = 512 * w / h * 0.25; cv.height = 128;
+  const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace;
+  const mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: tex }));
+  mesh.position.set(x, y, -0.018); panel.add(mesh);
+  const b = { mesh, w, h, action, last: 0, shown: null, armed: [true, true] };
+  b.refresh = () => {
+    const text = typeof label === 'function' ? label() : label, on = !!active?.(), key = text + on;
+    if (key === b.shown) return;
+    b.shown = key;
+    const g = cv.getContext('2d');
+    g.fillStyle = on ? '#10283a' : '#cfe6f4'; g.fillRect(0, 0, cv.width, cv.height);
+    g.fillStyle = on ? '#ffffff' : '#10283a';
+    g.font = '600 56px system-ui,sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillText(text, cv.width / 2, 68, cv.width - 16);
+    tex.needsUpdate = true;
+  };
+  buttons.push(b);
+}
+
+const left = makePanel(-0.5, 0.75, 0.2, 0.46);
+const sources = COLORS.map((_, i) => {
+  const m = new THREE.Mesh(cubeGeo, mats[i]);
+  m.scale.setScalar(0.048);
+  m.position.set(i % 2 ? 0.045 : -0.045, 0.175 - Math.floor(i / 2) * 0.085, 0.01);
+  left.add(m);
+  return m;
+});
+Object.keys(SIZES).forEach((k, i) => makeButton(left, -0.06 + i * 0.06, -0.18, 0.054, 0.054, k, () => size === k, () => { size = k; }));
+
+let sureUntil = 0;
+const right = makePanel(0.5, -0.75, 0.2, 0.34);
+makeButton(right, 0, 0.12, 0.17, 0.06, 'Undo', null, undo);
+makeButton(right, 0, 0.04, 0.17, 0.06, () => float ? 'Float: on' : 'Float: off', () => float, () => { float = !float; });
+makeButton(right, 0, -0.04, 0.17, 0.06, () => performance.now() < sureUntil ? 'Sure?' : 'Clear all', () => performance.now() < sureUntil,
+  () => { if (performance.now() < sureUntil) { sureUntil = 0; clearAll(); } else sureUntil = performance.now() + 4000; });
+makeButton(right, 0, -0.12, 0.17, 0.06, 'Exit', null, () => renderer.xr.getSession()?.end());
+
+const bin = new THREE.Group();
+bin.position.set(0.5, 0.72, -0.36);
+{
+  const wall = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.08, 0.16, 24, 1, true), new THREE.MeshStandardMaterial({ color: '#d9381e', side: THREE.DoubleSide, roughness: 0.7 }));
+  const base = new THREE.Mesh(new THREE.CircleGeometry(0.08, 24), new THREE.MeshStandardMaterial({ color: '#8e2413' }));
+  base.rotation.x = -Math.PI / 2; base.position.y = -0.079;
+  bin.add(wall, base);
+}
+panels.add(bin);
+const overBin = p => Math.hypot(p.x - bin.position.x, p.z - bin.position.z) < 0.13 && Math.abs(p.y - bin.position.y) < 0.2;
+
+/* ---------- Hands (and controllers, if you pick them up) ---------- */
+const jointGeo = new THREE.SphereGeometry(1, 10, 8);
+const pointers = [0, 1].map(i => {
+  const hand = renderer.xr.getHand(i), ctrl = renderer.xr.getController(i);
+  scene.add(hand, ctrl);
+  const skin = new THREE.InstancedMesh(jointGeo, new THREE.MeshStandardMaterial({ color: '#ffffff', transparent: true, opacity: 0.55, roughness: 0.6 }), 25);
+  skin.frustumCulled = false; skin.count = 0; scene.add(skin);
+  const knob = new THREE.Mesh(jointGeo, new THREE.MeshStandardMaterial({ color: '#ffffff' }));
+  knob.scale.setScalar(0.012); knob.visible = false; ctrl.add(knob);
+  const p = { i, hand, ctrl, skin, knob, isHand: false, connected: false, trigger: false, down: false, held: null, lostAt: 0,
+    pos: new THREE.Vector3(), tip: new THREE.Vector3(), ghost: makeGhost(), hover: makeGhost() };
+  p.hover.material.opacity = 0.15;
+  ctrl.addEventListener('connected', e => { p.connected = true; p.isHand = !!e.data.hand; });
+  ctrl.addEventListener('disconnected', () => { p.connected = false; p.trigger = false; });
+  ctrl.addEventListener('selectstart', () => { p.trigger = true; });
+  ctrl.addEventListener('selectend', () => { p.trigger = false; });
+  return p;
+});
+
+// Reads one hand or controller. Returns false when it can't be seen right now.
+function readPointer(p) {
+  p.skin.count = 0; p.knob.visible = p.connected && !p.isHand;
+  if (!p.connected) return false;
+  let want;
+  if (p.isHand) {
+    const j = p.hand.joints, thumb = j['thumb-tip'], index = j['index-finger-tip'];
+    if (!thumb?.visible || !index?.visible) return false;
+    let n = 0;
+    for (const k in j) if (j[k].visible && n < 25) {
+      const r = j[k].jointRadius || 0.008;
+      p.skin.setMatrixAt(n++, M.makeScale(r, r, r).setPosition(j[k].position));
+    }
+    p.skin.count = n; p.skin.instanceMatrix.needsUpdate = true;
+    const gap = thumb.position.distanceTo(index.position);
+    want = p.down ? gap < PINCH_OFF : gap < PINCH_ON;
+    p.pos.addVectors(thumb.position, index.position).multiplyScalar(0.5);
+    p.tip.copy(index.position);
+  } else {
+    if (!p.ctrl.visible) return false;
+    p.pos.copy(p.ctrl.position); p.tip.copy(p.pos);
+    want = p.trigger;
+  }
+  room.worldToLocal(p.pos); room.worldToLocal(p.tip);
+  p.pressed = want && !p.down; p.released = !want && p.down; p.down = want;
+  return true;
+}
+
+const V = new THREE.Vector3(), W = new THREE.Vector3();
+function nearestBlock(p) {
+  let best = null, dist = GRAB_REACH;
+  for (const b of blocks) {
+    const gap = (v, lo) => Math.max(lo * CELL - v, 0, v - (lo + b.s) * CELL);
+    const d = Math.hypot(gap(p.x, b.x), gap(p.y, b.y), gap(p.z, b.z));
+    if (d < dist || (d === 0 && best && p.distanceTo(centre(b, V)) < p.distanceTo(centre(best, W)))) { best = b; dist = d; }
+  }
+  return best;
+}
+function nearestSource(p) {
+  let best = -1, dist = 0.045;
+  sources.forEach((m, i) => { const d = room.worldToLocal(m.getWorldPosition(V)).distanceTo(p); if (d < dist) { dist = d; best = i; } });
+  return best;
+}
+function grab(p, s, c, at, before) {
+  const mesh = new THREE.Mesh(cubeGeo, mats[c]);
+  mesh.scale.setScalar(s * CELL); mesh.castShadow = true; room.add(mesh);
+  p.held = { s, c, mesh, offset: at.clone().sub(p.pos), before };
+  click(520);
+}
+function release(p) {
+  const h = p.held; p.held = null; p.ghost.visible = false; room.remove(h.mesh);
+  if (overBin(h.mesh.position)) { if (h.before) remember(h.before); click(180); return; }
+  // A block picked up from the build is undone back to where it was; a new one is undone to nothing.
+  remember(h.before ?? blocks.slice());
+  place({ ...landing(h.mesh.position, h.s), c: h.c });
+  click(300);
+}
+function pressButtons(p, seen) {
+  let over = false;
+  for (const b of buttons) {
+    const inside = seen && !p.held && (V.copy(p.tip), room.localToWorld(V), b.mesh.worldToLocal(V),
+      Math.abs(V.x) < b.w / 2 && Math.abs(V.y) < b.h / 2 && V.z > -0.05);
+    const touching = inside && V.z < (p.isHand ? 0.008 : 0.04), pressed = p.isHand ? touching : touching && p.pressed;
+    over ||= inside && V.z < 0.03;
+    if (!inside || V.z > 0.02 || !p.isHand) { if (!pressed) b.armed[p.i] = true; }
+    if (pressed && b.armed[p.i] && performance.now() - b.last > 350) {
+      b.armed[p.i] = false; b.last = performance.now(); click(760); b.action();
+    }
+  }
+  return over;
+}
+function updatePointer(p, now) {
+  const seen = readPointer(p);
+  p.hover.visible = false;
+  if (!seen) {
+    // Tracking drops out for a moment now and then: hold on briefly before letting go.
+    p.lostAt ||= now;
+    if (now - p.lostAt > 700) { if (p.held) release(p); p.down = false; }
+    pressButtons(p, false);
+    return;
+  }
+  p.lostAt = 0;
+  if (p.held) {
+    p.held.mesh.position.copy(p.pos).add(p.held.offset);
+    if (p.released) return release(p);
+    if (overBin(p.held.mesh.position)) p.ghost.visible = false;
+    else showGhost(p.ghost, landing(p.held.mesh.position, p.held.s), 0.001);
+    return;
+  }
+  if (pressButtons(p, true)) return;
+  const src = nearestSource(p.pos), b = src < 0 ? nearestBlock(p.pos) : null;
+  if (p.pressed && src >= 0 && blocks.length < MAX_BLOCKS) grab(p, SIZES[size], src, p.pos, null);
+  else if (p.pressed && b) {
+    const before = blocks.slice(), at = centre(b);
+    blocks = blocks.filter(q => q !== b); changed();
+    grab(p, b.s, b.c, at, before);
+  } else if (b) showGhost(p.hover, b, 0.006);
+}
+
+/* ---------- Starting and ending a session ---------- */
+let needsPlacing = false;
+async function enter(mode) {
+  audio ||= new (window.AudioContext || window.webkitAudioContext)();
+  audio.resume();
+  try {
+    const session = await navigator.xr.requestSession(mode, { requiredFeatures: ['local-floor'], optionalFeatures: ['hand-tracking'] });
+    const ar = mode === 'immersive-ar';
+    scene.background = ar ? null : SKY;
+    floor.visible = !ar; shadowFloor.visible = ar;
+    panels.visible = true; orbit.enabled = false; needsPlacing = true; mouseGhost.visible = false;
+    session.addEventListener('end', () => {
+      for (const p of pointers) {
+        if (p.held) release(p);
+        p.down = p.trigger = p.connected = false; p.skin.count = 0; p.hover.visible = p.ghost.visible = false;
+      }
+      scene.background = SKY; floor.visible = true; shadowFloor.visible = false; panels.visible = false;
+      room.position.set(0, 0, 0); room.rotation.y = 0;
+      orbit.enabled = true;
+      setTimeout(() => { resize(); homeCamera(); });
+    });
+    await renderer.xr.setSession(session);
+    renderer.xr.getReferenceSpace().addEventListener('reset', () => { needsPlacing = true; });
+  } catch (e) {
+    say(`The headset refused to start: ${e.message}. Check that this site is allowed to use hand tracking, then try again.`);
+  }
+}
+// Puts the table in front of wherever you are standing and looking.
+function placeRoom(frame) {
+  const pose = frame.getViewerPose(renderer.xr.getReferenceSpace());
+  if (!pose) return;
+  const { position: h, orientation: o } = pose.transform;
+  const look = new THREE.Vector3(0, 0, -1).applyQuaternion(new THREE.Quaternion(o.x, o.y, o.z, o.w));
+  room.position.set(h.x, 0, h.z);
+  room.rotation.y = Math.atan2(-look.x, -look.z);
+  room.updateMatrixWorld(true);
+  needsPlacing = false;
+}
+
+/* ---------- Mouse and touch, for building without the headset ---------- */
+const ray = new THREE.Raycaster(), mouse = new THREE.Vector2(), mouseGhost = makeGhost();
+let downAt = null;
+function target(e) {
+  mouse.set(e.clientX / innerWidth * 2 - 1, 1 - e.clientY / innerHeight * 2);
+  ray.setFromCamera(mouse, camera);
+  const hit = ray.intersectObjects([pile, table, floor], false)[0];
+  if (!hit) return null;
+  const block = hit.object === pile ? blocks[hit.instanceId] : null;
+  if (erase) return block && { block };
+  if (hit.point.distanceTo(table.position) > 2.5) return null;
+  // Rounded edges have slanted normals: use the main axis.
+  const n = hit.object === floor ? new THREE.Vector3(0, 1, 0) : hit.face.normal.clone();
+  const a = ['x', 'y', 'z'].reduce((m, k) => Math.abs(n[k]) > Math.abs(n[m]) ? k : m, 'x');
+  const dir = Math.sign(n[a]); n.set(0, 0, 0)[a] = dir;
+  const s = SIZES[size];
+  return { spot: landing(hit.point.clone().addScaledVector(n, s * CELL / 2 + 0.0005), s) };
+}
+renderer.domElement.addEventListener('pointermove', e => {
+  if (renderer.xr.isPresenting) return;
+  const t = e.pointerType === 'mouse' && !e.buttons ? target(e) : null;
+  mouseGhost.visible = false;
+  if (t) showGhost(mouseGhost, t.block ?? t.spot, t.block ? 0.006 : 0.001);
+});
+renderer.domElement.addEventListener('pointerdown', e => { downAt = e.button === 0 ? [e.clientX, e.clientY] : null; });
+renderer.domElement.addEventListener('pointerup', e => {
+  if (!downAt || renderer.xr.isPresenting || Math.hypot(e.clientX - downAt[0], e.clientY - downAt[1]) > 6) return;
+  const t = target(e); mouseGhost.visible = false;
+  if (!t) return;
+  remember(blocks.slice());
+  if (t.block) { blocks = blocks.filter(b => b !== t.block); changed(); }
+  else place({ ...t.spot, c: color });
+});
+
+const bar = document.getElementById('bar'), refreshers = [];
+function barButton(label, active, action, swatch) {
+  const b = document.createElement('button');
+  if (swatch) { b.className = 'c'; b.style.background = swatch; b.setAttribute('aria-label', label); } else b.textContent = label;
+  const r = () => active && b.setAttribute('aria-pressed', active());
+  refreshers.push(r); r();
+  b.onclick = () => { action(); refreshers.forEach(f => f()); };
+  bar.append(b);
+}
+['Red', 'Orange', 'Yellow', 'Green', 'Blue', 'Purple', 'White', 'Black'].forEach((n, i) =>
+  barButton(n, () => color === i && !erase, () => { color = i; erase = false; }, COLORS[i]));
+for (const k in SIZES) barButton(k, () => size === k, () => { size = k; });
+barButton('Erase', () => erase, () => { erase = !erase; });
+barButton('Undo', null, undo);
+barButton('Clear', null, clearAll);
+
+/* ---------- Start ---------- */
+const say = t => { document.getElementById('msg').textContent = t; };
+async function offerXR() {
+  const ok = m => navigator.xr ? navigator.xr.isSessionSupported(m).catch(() => false) : false;
+  const [ar, vr] = await Promise.all([ok('immersive-ar'), ok('immersive-vr')]);
+  const add = (label, mode) => {
+    const b = document.createElement('button'); b.textContent = label; b.onclick = () => enter(mode);
+    document.getElementById('enter').append(b);
+  };
+  if (ar) add('Build in my room', 'immersive-ar');
+  if (vr) add('Build in VR', 'immersive-vr');
+  if (ar || vr) say('Put your controllers down, stand with some space in front of you, and start.');
+  else if (!isSecureContext) say('Headsets only allow VR on https:// pages. Host this file on an https address to build with your hands.');
+  else say('Click to add a block, drag to look around. Open this same page in the Meta Quest browser to build with your hands.');
+}
+function resize() {
+  if (renderer.xr.isPresenting) return;
+  camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
+  renderer.setSize(innerWidth, innerHeight);
+}
+addEventListener('resize', resize); resize(); offerXR();
+
+renderer.setAnimationLoop((now, frame) => {
+  if (renderer.xr.isPresenting && frame) {
+    if (needsPlacing) placeRoom(frame);
+    buttons.forEach(b => b.refresh());
+    if (!needsPlacing) pointers.forEach(p => updatePointer(p, now));
+  } else orbit.update();
+  renderer.render(scene, camera);
+});
+
+// For poking at the scene from the browser console.
+window.blockRoom = { room, pointers, sources, buttons, bin, renderer, get blocks() { return blocks; }, get history() { return history; } };
+</script>
+</body>
+</html>
