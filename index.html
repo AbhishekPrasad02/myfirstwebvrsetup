@@ -11,7 +11,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:var(--dal);color:var(-
 canvas{position:fixed;inset:0;display:block;touch-action:none}
 #top{position:fixed;z-index:1;left:16px;top:16px;width:min(430px,calc(100% - 32px));background:var(--rice);border-radius:16px;padding:16px 18px}
 h1{margin:0 0 6px;font-size:27px;line-height:1.1}
-p{margin:0 0 12px}#msg{margin:0}
+p{margin:0 0 12px}#msg{margin:0}#live{margin:8px 0 0;font-size:15px;font-weight:600}#live:empty{display:none}
 button{font:600 16px/1 system-ui,sans-serif;min-height:44px;padding:0 14px;border:1px solid #d8c99a;border-radius:10px;background:#fff;color:var(--ink);cursor:pointer}
 #go{width:100%;min-height:68px;font-size:23px;background:var(--chili);border:0;color:#fff;margin-bottom:12px}
 button[aria-pressed=true]{background:var(--ink);color:#fff}
@@ -24,7 +24,7 @@ button[aria-pressed=true]{background:var(--ink);color:#fff}
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.js"}}</script>
 </head>
 <body>
-<div id="top"><h1>Compact kitchen walk-through</h1><button id="go" hidden>Walk in with the headset</button><p id="msg">Building the kitchen…</p></div>
+<div id="top"><h1>Compact kitchen walk-through</h1><button id="go" hidden>Walk in with the headset</button><p id="msg">Building the kitchen…</p><p id="live" role="status"></p></div>
 <div id="tag" hidden></div>
 <div id="bar">
 <button id="bsign" aria-pressed="true">Names</button><button id="bflow" aria-pressed="false">Flow lines</button><button id="bpeople" aria-pressed="true">People</button><button id="bundo">Undo move</button><button id="breset">Reset layout</button>
@@ -36,7 +36,11 @@ window.addEventListener('error', e => { if (!window.appReady) document.getElemen
 import * as THREE from 'three';
 
 /* ---------- The layout saved in "Compact kitchen with small dry store". Feet, from the back left corner ---------- */
-const PLAN = {"site":{"w":64,"d":38},"secs":[{"id":"recv","kind":"section","name":"Receiving & Dispatch","x":0,"z":0,"w":10,"d":17,"h":2.75,"rot":0,"items":[{"id":"d1","kind":"deck","name":"Loading deck","x":0,"z":0,"w":6,"d":6,"h":0.5,"rot":0},{"id":"r1","kind":"rack","name":"Storage rack","x":6,"z":0,"w":4,"d":2,"h":6,"rot":0},{"id":"s1","kind":"scale","name":"Weighing scale 1","x":0,"z":7,"w":4,"d":2,"h":3.5,"rot":3},{"id":"s2","kind":"scale","name":"Weighing scale 2","x":0,"z":9,"w":4,"d":2,"h":3.5,"rot":3},{"id":"p1","kind":"wall","name":"Partition wall","x":0,"z":11,"w":6,"d":0.5,"h":6,"rot":0},{"id":"k1","kind":"sink","name":"Sink","x":0,"z":14,"w":6,"d":3,"h":2.75,"rot":2},{"id":"e2","kind":"entry","name":"To store and prep","x":6.5,"z":16,"w":3.5,"d":1,"h":0.25,"rot":0}]},{"id":"dal","kind":"section","name":"Dal & Rice","x":10,"z":0,"w":12,"d":11,"h":2.75,"rot":0,"items":[{"id":"g1","kind":"gas","name":"Gas 1","x":0,"z":0,"w":2.5,"d":2.5,"h":2.5,"rot":0,"b":4},{"id":"g2","kind":"gas","name":"Gas 2","x":2.5,"z":0,"w":6,"d":2.5,"h":2.5,"rot":0,"b":3},{"id":"u2","kind":"steamer","name":"Rice steamer","x":9.5,"z":0,"w":2.5,"d":2.5,"h":5,"rot":0},{"id":"m1","kind":"misa","name":"Misa rack 1","x":0.5,"z":8.5,"w":2,"d":2.5,"h":5.75,"rot":0},{"id":"m2","kind":"misa","name":"Misa rack 2","x":3.25,"z":8.5,"w":2,"d":2.5,"h":5.75,"rot":0},{"id":"t2","kind":"table","name":"Working table","x":6,"z":8.5,"w":6,"d":2.5,"h":2.75,"rot":0}]},{"id":"veg","kind":"section","name":"Dry Veg Curry","x":22,"z":0,"w":14,"d":10,"h":2.75,"rot":0,"items":[{"id":"v1","kind":"gas","name":"Gas 1","x":0,"z":0,"w":6,"d":2.5,"h":2.5,"rot":0,"b":3},{"id":"v2","kind":"gas","name":"Gas 2","x":6,"z":0,"w":6,"d":2.5,"h":2.5,"rot":0,"b":3},{"id":"m1","kind":"misa","name":"Misa trolley 1","x":0.5,"z":7.5,"w":2,"d":2.5,"h":5.75,"rot":0},{"id":"m2","kind":"misa","name":"Misa trolley 2","x":3.5,"z":7.5,"w":2,"d":2.5,"h":5.75,"rot":0},{"id":"m3","kind":"misa","name":"Misa trolley 3","x":6.5,"z":7.5,"w":2,"d":2,"h":5.75,"rot":0},{"id":"m4","kind":"misa","name":"Misa trolley 4","x":9.5,"z":7.5,"w":2,"d":2.5,"h":5.75,"rot":0}]},{"id":"halwai","kind":"section","name":"Halwai","x":36,"z":0,"w":10,"d":8,"h":2.75,"rot":0,"items":[{"id":"g1","kind":"gas","name":"Gas range","x":0,"z":0,"w":6,"d":2.5,"h":2.5,"rot":0,"b":3},{"id":"t1","kind":"table","name":"Working table","x":6,"z":0,"w":4,"d":2.5,"h":2.75,"rot":0},{"id":"k1","kind":"fridge","name":"Fridge","x":5,"z":5.5,"w":5,"d":2.5,"h":2.75,"rot":2}]},{"id":"cold","kind":"section","name":"Raita Section","x":10,"z":11,"w":10,"d":8,"h":2.75,"rot":0,"items":[{"id":"t1","kind":"table","name":"Working table 1","x":0,"z":0,"w":6,"d":2.5,"h":2.75,"rot":0},{"id":"t2","kind":"table","name":"Working table 2","x":6,"z":0,"w":4,"d":2.5,"h":2.75,"rot":0},{"id":"t3","kind":"table","name":"Working table 3","x":0,"z":5.5,"w":6,"d":2.5,"h":2.75,"rot":0}]},{"id":"roti","kind":"section","name":"Roti","x":24,"z":16,"w":15,"d":10,"h":2.75,"rot":2,"items":[{"id":"p1","kind":"plate","name":"Tawa 1","x":1,"z":0,"w":6,"d":2.5,"h":2.75,"rot":0},{"id":"f1","kind":"puffer","name":"Puffer 1","x":7,"z":0,"w":1,"d":2.5,"h":2.75,"rot":0},{"id":"f2","kind":"puffer","name":"Puffer 2","x":10,"z":0,"w":1,"d":2.5,"h":2.75,"rot":0},{"id":"p2","kind":"plate","name":"Tawa 2","x":11,"z":0,"w":3,"d":2.5,"h":2.75,"rot":0},{"id":"r1","kind":"roll","name":"Working table 1","x":0,"z":4,"w":2.5,"d":6,"h":2.75,"rot":0},{"id":"r2","kind":"roll","name":"Working table 2","x":12.5,"z":4,"w":2.5,"d":6,"h":2.75,"rot":0},{"id":"m1","kind":"mixer","name":"Dough mixer","x":5,"z":7.5,"w":2.5,"d":2.5,"h":4,"rot":2},{"id":"c1","kind":"cutter","name":"Peda cutter","x":8.5,"z":7.5,"w":2.5,"d":2.5,"h":3.75,"rot":2}]},{"id":"com","kind":"section","name":"Commissary","x":0,"z":23,"w":20,"d":15,"h":2.75,"rot":2,"items":[{"id":"k1","kind":"chiller","name":"Walk-in chiller","x":0,"z":0,"w":8,"d":8,"h":7.5,"rot":0},{"id":"t1","kind":"table","name":"Working table 1","x":8,"z":0,"w":2.5,"d":6,"h":2.75,"rot":0},{"id":"t2","kind":"table","name":"Dairy table","x":11.5,"z":0,"w":6,"d":2.5,"h":2.75,"rot":0},{"id":"t3","kind":"table","name":"Working table 2","x":17.5,"z":0,"w":2.5,"d":6,"h":2.75,"rot":0},{"id":"t4","kind":"table","name":"Working table 3","x":17.5,"z":7,"w":2.5,"d":4,"h":2.75,"rot":0},{"id":"t5","kind":"table","name":"Working table 4","x":17.5,"z":11,"w":2.5,"d":4,"h":2.75,"rot":0},{"id":"t6","kind":"table","name":"Working table 5","x":10,"z":12.5,"w":6,"d":2.5,"h":2.75,"rot":0},{"id":"t7","kind":"table","name":"Working table 6","x":6,"z":12.5,"w":4,"d":2.5,"h":2.75,"rot":0},{"id":"p1","kind":"pulv","name":"Pulveriser","x":0,"z":12.5,"w":2.5,"d":2.5,"h":4,"rot":2},{"id":"p2","kind":"peeler","name":"Potato peeler","x":2.5,"z":12.5,"w":2.5,"d":2.5,"h":3.5,"rot":2},{"id":"m1","kind":"trolley","name":"Misa trolley 1","x":12,"z":5,"w":2.5,"d":1.5,"h":3,"rot":0},{"id":"m2","kind":"trolley","name":"Misa trolley 2","x":11,"z":7,"w":1.5,"d":2.5,"h":3,"rot":1},{"id":"m3","kind":"trolley","name":"Misa trolley 3","x":13,"z":7,"w":1.5,"d":2.5,"h":3,"rot":1}]},{"id":"dry","kind":"section","name":"Dry Store","x":24,"z":29,"w":12,"d":9,"h":2.75,"rot":1,"items":[{"id":"k1","kind":"dry","name":"Rack 1","x":0,"z":0,"w":2.5,"d":4,"h":6,"rot":3},{"id":"k2","kind":"dry","name":"Rack 2","x":0,"z":4,"w":2.5,"d":4,"h":6,"rot":3},{"id":"k3","kind":"dry","name":"Rack 3","x":0,"z":8,"w":2.5,"d":4,"h":6,"rot":3},{"id":"k4","kind":"dry","name":"Rack 4","x":6.5,"z":0,"w":2.5,"d":4,"h":6,"rot":1},{"id":"k5","kind":"dry","name":"Rack 5","x":6.5,"z":4,"w":2.5,"d":4,"h":6,"rot":1},{"id":"k6","kind":"dry","name":"Rack 6","x":6.5,"z":8,"w":2.5,"d":4,"h":6,"rot":1}]},{"id":"wash","kind":"section","name":"Pot Wash","x":49,"z":0,"w":15,"d":10,"h":2.75,"rot":1,"items":[{"id":"r1","kind":"rack","name":"Clean rack 1","x":0,"z":0,"w":1.5,"d":3,"h":6,"rot":3},{"id":"p1","kind":"pallet","name":"Washed utensils","x":6,"z":1.5,"w":4,"d":7,"h":0.5,"rot":1},{"id":"r2","kind":"rack","name":"Dirty rack 1","x":0,"z":3.5,"w":1.5,"d":3,"h":6,"rot":3},{"id":"r3","kind":"rack","name":"Dirty rack 2","x":0,"z":7.25,"w":1.5,"d":3,"h":6,"rot":3},{"id":"imybgp5yn4","kind":"rack","name":"Dirty rack 3","x":3,"z":11.5,"w":3,"d":1.5,"h":6,"rot":0},{"id":"imybgp7md5","kind":"rack","name":"Dirty rack 4","x":0,"z":11.5,"w":3,"d":1.5,"h":6,"rot":0}]},{"id":"clean","kind":"section","name":"Cleaning","x":44,"z":16,"w":5,"d":10,"h":2.75,"rot":2,"items":[{"id":"r1","kind":"rack","name":"Chemicals","x":0,"z":3,"w":1.5,"d":3,"h":6,"rot":3},{"id":"s1","kind":"sink","name":"Mop sink","x":3,"z":7.8,"w":2,"d":2,"h":2,"rot":0}]},{"id":"services","kind":"section","name":"Services","x":39,"z":16,"w":5,"d":10,"h":2.75,"rot":2,"items":[{"id":"p1","kind":"box","name":"Electrical panel","x":0,"z":7,"w":1,"d":3,"h":6,"rot":0},{"id":"w1","kind":"box","name":"Water filter","x":3,"z":8,"w":2,"d":2,"h":4,"rot":0}]},{"id":"mens","kind":"section","name":"Mens Lockers","x":54,"z":16,"w":10,"d":8,"h":2.75,"rot":0,"items":[{"id":"w1","kind":"wc","name":"WC 1","x":0,"z":0,"w":4,"d":4,"h":4,"rot":0},{"id":"w2","kind":"wc","name":"WC 2","x":4,"z":0,"w":4,"d":4,"h":4,"rot":0},{"id":"h1","kind":"basin","name":"Hand wash","x":8,"z":0,"w":2,"d":4,"h":2.75,"rot":1},{"id":"l1","kind":"locker","name":"Lockers","x":0,"z":6,"w":4,"d":2,"h":6,"rot":2},{"id":"n1","kind":"bench","name":"Bench","x":9,"z":4.6,"w":1,"d":3,"h":1.5,"rot":1},{"id":"e1","kind":"entry","name":"Entry / exit","x":5.5,"z":7,"w":2.5,"d":1,"h":0.25,"rot":0}]},{"id":"lobby","kind":"section","name":"Staff Entry","x":54,"z":24,"w":10,"d":4,"h":2.75,"rot":0,"items":[{"id":"h1","kind":"basin","name":"Hand wash","x":0.3,"z":0,"w":4,"d":1.5,"h":2.75,"rot":0},{"id":"e1","kind":"entry","name":"Staff in","x":9,"z":0.7,"w":1,"d":3,"h":0.25,"rot":1}]},{"id":"ladies","kind":"section","name":"Ladies Lockers","x":54,"z":28,"w":10,"d":5,"h":2.75,"rot":0,"items":[{"id":"w1","kind":"wc","name":"WC 1","x":6,"z":0.5,"w":4,"d":4,"h":4,"rot":1},{"id":"h1","kind":"basin","name":"Hand wash","x":0,"z":3.5,"w":3,"d":1.5,"h":2.75,"rot":2},{"id":"l1","kind":"locker","name":"Lockers","x":3,"z":3.5,"w":3,"d":1.5,"h":6,"rot":2},{"id":"e1","kind":"entry","name":"Entry / exit","x":1.5,"z":0,"w":2.5,"d":1,"h":0.25,"rot":0}]},{"id":"cafe","kind":"section","name":"Cafe Area","x":36,"z":28,"w":15,"d":10,"h":2.75,"rot":0,"items":[{"id":"t1","kind":"dining","name":"Dining table 1","x":2,"z":2,"w":2.5,"d":6,"h":2.5,"rot":1},{"id":"t2","kind":"dining","name":"Dining table 2","x":7,"z":2,"w":2.5,"d":6,"h":2.5,"rot":1},{"id":"b1","kind":"buffet","name":"Buffet counter","x":12,"z":2,"w":2.5,"d":6,"h":3,"rot":1}]},{"id":"garbage","kind":"section","name":"Garbage","x":54,"z":33,"w":10,"d":5,"h":2.75,"rot":1,"items":[{"id":"b1","kind":"bins","name":"Wet waste","x":0.5,"z":0.8,"w":2,"d":2,"h":3,"rot":0},{"id":"b2","kind":"bins","name":"Dry waste","x":0.5,"z":3.6,"w":2,"d":2,"h":3,"rot":0},{"id":"b3","kind":"bins","name":"Recyclables","x":0.5,"z":6.4,"w":2,"d":2,"h":3,"rot":0}]}],"doors":[["Goods in, food out","l",0.5,5.8],["Emergency exit","b",46.2,48.8],["Returned containers in","r",10.8,14.6],["Staff in","r",24.7,27.7],["Waste out","r",34,37]],"flows":[["Raw food","#2f8a3c",[[-6,4.9],[-0.7,4.9]],[[6.6,4.9],[8.2,4.9],[8.2,21],[23,21],[23,33.5],[27,33.5]],[[23,29],[15,29]],[[15,27],[21.3,27],[21.3,14.6],[38,14.6],[38,8.5]]],["Cooked food","#e0560f",[[38,5.2],[9.4,5.2],[9.4,3.3],[7,3.3]],[[35.2,21.5],[35.2,6.2]],[[14,14.9],[9.4,14.9],[9.4,6.2]],[[-0.7,2.4],[-7,2.4]]],["Dirty utensils","#7a3fb0",[[41,3.9],[47.5,3.9],[47.5,12.4],[52,12.4],[52,8.5]],[[70,12.8],[54,12.8],[54,8.5]]],["Clean utensils","#138fb0",[[63.2,3.5],[63.2,11.4]]],["Garbage","#5c4a35",[[53,14.5],[53,35.5],[56.5,35.5]],[[61,35.5],[70,35.5]]],["Staff","#d01f6d",[[70,26.2],[51.5,26.2],[51.5,27],[48.6,27],[48.6,29.2]]]]};
+let PLAN = {"site":{"w":64,"d":38},"secs":[{"id":"recv","kind":"section","name":"Receiving & Dispatch","x":0,"z":0,"w":10,"d":17,"h":2.75,"rot":0,"items":[{"id":"d1","kind":"deck","name":"Loading deck","x":0,"z":0,"w":6,"d":6,"h":0.5,"rot":0},{"id":"r1","kind":"rack","name":"Storage rack","x":6,"z":0,"w":4,"d":2,"h":6,"rot":0},{"id":"s1","kind":"scale","name":"Weighing scale 1","x":0,"z":7,"w":4,"d":2,"h":3.5,"rot":3},{"id":"s2","kind":"scale","name":"Weighing scale 2","x":0,"z":9,"w":4,"d":2,"h":3.5,"rot":3},{"id":"p1","kind":"wall","name":"Partition wall","x":0,"z":11,"w":6,"d":0.5,"h":6,"rot":0},{"id":"k1","kind":"sink","name":"Sink","x":0,"z":14,"w":6,"d":3,"h":2.75,"rot":2},{"id":"e2","kind":"entry","name":"To store and prep","x":6.5,"z":16,"w":3.5,"d":1,"h":0.25,"rot":0}]},{"id":"dal","kind":"section","name":"Dal & Rice","x":10,"z":0,"w":12,"d":11,"h":2.75,"rot":0,"items":[{"id":"g1","kind":"gas","name":"Gas 1","x":0,"z":0,"w":2.5,"d":2.5,"h":2.5,"rot":0,"b":4},{"id":"g2","kind":"gas","name":"Gas 2","x":2.5,"z":0,"w":6,"d":2.5,"h":2.5,"rot":0,"b":3},{"id":"u2","kind":"steamer","name":"Rice steamer","x":9.5,"z":0,"w":2.5,"d":2.5,"h":5,"rot":0},{"id":"m1","kind":"misa","name":"Misa rack 1","x":0.5,"z":8.5,"w":2,"d":2.5,"h":5.75,"rot":0},{"id":"m2","kind":"misa","name":"Misa rack 2","x":3.25,"z":8.5,"w":2,"d":2.5,"h":5.75,"rot":0},{"id":"t2","kind":"table","name":"Working table","x":6,"z":8.5,"w":6,"d":2.5,"h":2.75,"rot":0}]},{"id":"veg","kind":"section","name":"Dry Veg Curry","x":22,"z":0,"w":14,"d":10,"h":2.75,"rot":0,"items":[{"id":"v1","kind":"gas","name":"Gas 1","x":0,"z":0,"w":6,"d":2.5,"h":2.5,"rot":0,"b":3},{"id":"v2","kind":"gas","name":"Gas 2","x":6,"z":0,"w":6,"d":2.5,"h":2.5,"rot":0,"b":3},{"id":"m1","kind":"misa","name":"Misa trolley 1","x":0.5,"z":7.5,"w":2,"d":2.5,"h":5.75,"rot":0},{"id":"m2","kind":"misa","name":"Misa trolley 2","x":3.5,"z":7.5,"w":2,"d":2.5,"h":5.75,"rot":0},{"id":"m3","kind":"misa","name":"Misa trolley 3","x":6.5,"z":7.5,"w":2,"d":2,"h":5.75,"rot":0},{"id":"m4","kind":"misa","name":"Misa trolley 4","x":9.5,"z":7.5,"w":2,"d":2.5,"h":5.75,"rot":0}]},{"id":"halwai","kind":"section","name":"Halwai","x":36,"z":0,"w":10,"d":8,"h":2.75,"rot":0,"items":[{"id":"g1","kind":"gas","name":"Gas range","x":0,"z":0,"w":6,"d":2.5,"h":2.5,"rot":0,"b":3},{"id":"t1","kind":"table","name":"Working table","x":6,"z":0,"w":4,"d":2.5,"h":2.75,"rot":0},{"id":"k1","kind":"fridge","name":"Fridge","x":5,"z":5.5,"w":5,"d":2.5,"h":2.75,"rot":2}]},{"id":"cold","kind":"section","name":"Raita Section","x":10,"z":11,"w":10,"d":8,"h":2.75,"rot":0,"items":[{"id":"t1","kind":"table","name":"Working table 1","x":0,"z":0,"w":6,"d":2.5,"h":2.75,"rot":0},{"id":"t2","kind":"table","name":"Working table 2","x":6,"z":0,"w":4,"d":2.5,"h":2.75,"rot":0},{"id":"t3","kind":"table","name":"Working table 3","x":0,"z":5.5,"w":6,"d":2.5,"h":2.75,"rot":0}]},{"id":"roti","kind":"section","name":"Roti","x":24,"z":16,"w":15,"d":10,"h":2.75,"rot":2,"items":[{"id":"p1","kind":"plate","name":"Tawa 1","x":1,"z":0,"w":6,"d":2.5,"h":2.75,"rot":0},{"id":"f1","kind":"puffer","name":"Puffer 1","x":7,"z":0,"w":1,"d":2.5,"h":2.75,"rot":0},{"id":"f2","kind":"puffer","name":"Puffer 2","x":10,"z":0,"w":1,"d":2.5,"h":2.75,"rot":0},{"id":"p2","kind":"plate","name":"Tawa 2","x":11,"z":0,"w":3,"d":2.5,"h":2.75,"rot":0},{"id":"r1","kind":"roll","name":"Working table 1","x":0,"z":4,"w":2.5,"d":6,"h":2.75,"rot":0},{"id":"r2","kind":"roll","name":"Working table 2","x":12.5,"z":4,"w":2.5,"d":6,"h":2.75,"rot":0},{"id":"m1","kind":"mixer","name":"Dough mixer","x":5,"z":7.5,"w":2.5,"d":2.5,"h":4,"rot":2},{"id":"c1","kind":"cutter","name":"Peda cutter","x":8.5,"z":7.5,"w":2.5,"d":2.5,"h":3.75,"rot":2}]},{"id":"com","kind":"section","name":"Commissary","x":0,"z":23,"w":20,"d":15,"h":2.75,"rot":2,"items":[{"id":"k1","kind":"chiller","name":"Walk-in chiller","x":0,"z":0,"w":8,"d":8,"h":7.5,"rot":0},{"id":"t1","kind":"table","name":"Working table 1","x":8,"z":0,"w":2.5,"d":6,"h":2.75,"rot":0},{"id":"t2","kind":"table","name":"Dairy table","x":11.5,"z":0,"w":6,"d":2.5,"h":2.75,"rot":0},{"id":"t3","kind":"table","name":"Working table 2","x":17.5,"z":0,"w":2.5,"d":6,"h":2.75,"rot":0},{"id":"t4","kind":"table","name":"Working table 3","x":17.5,"z":7,"w":2.5,"d":4,"h":2.75,"rot":0},{"id":"t5","kind":"table","name":"Working table 4","x":17.5,"z":11,"w":2.5,"d":4,"h":2.75,"rot":0},{"id":"t6","kind":"table","name":"Working table 5","x":10,"z":12.5,"w":6,"d":2.5,"h":2.75,"rot":0},{"id":"t7","kind":"table","name":"Working table 6","x":6,"z":12.5,"w":4,"d":2.5,"h":2.75,"rot":0},{"id":"p1","kind":"pulv","name":"Pulveriser","x":0,"z":12.5,"w":2.5,"d":2.5,"h":4,"rot":2},{"id":"p2","kind":"peeler","name":"Potato peeler","x":2.5,"z":12.5,"w":2.5,"d":2.5,"h":3.5,"rot":2},{"id":"m1","kind":"trolley","name":"Misa trolley 1","x":12,"z":5,"w":2.5,"d":1.5,"h":3,"rot":0},{"id":"m2","kind":"trolley","name":"Misa trolley 2","x":11,"z":7,"w":1.5,"d":2.5,"h":3,"rot":1},{"id":"m3","kind":"trolley","name":"Misa trolley 3","x":13,"z":7,"w":1.5,"d":2.5,"h":3,"rot":1}]},{"id":"dry","kind":"section","name":"Dry Store","x":24,"z":29,"w":12,"d":9,"h":2.75,"rot":1,"items":[{"id":"k1","kind":"dry","name":"Rack 1","x":0,"z":0,"w":2.5,"d":4,"h":6,"rot":3},{"id":"k2","kind":"dry","name":"Rack 2","x":0,"z":4,"w":2.5,"d":4,"h":6,"rot":3},{"id":"k3","kind":"dry","name":"Rack 3","x":0,"z":8,"w":2.5,"d":4,"h":6,"rot":3},{"id":"k4","kind":"dry","name":"Rack 4","x":6.5,"z":0,"w":2.5,"d":4,"h":6,"rot":1},{"id":"k5","kind":"dry","name":"Rack 5","x":6.5,"z":4,"w":2.5,"d":4,"h":6,"rot":1},{"id":"k6","kind":"dry","name":"Rack 6","x":6.5,"z":8,"w":2.5,"d":4,"h":6,"rot":1}]},{"id":"wash","kind":"section","name":"Pot Wash","x":49,"z":0,"w":15,"d":10,"h":2.75,"rot":1,"items":[{"id":"r1","kind":"rack","name":"Clean rack 1","x":0,"z":0,"w":1.5,"d":3,"h":6,"rot":3},{"id":"p1","kind":"pallet","name":"Washed utensils","x":6,"z":1.5,"w":4,"d":7,"h":0.5,"rot":1},{"id":"r2","kind":"rack","name":"Dirty rack 1","x":0,"z":3.5,"w":1.5,"d":3,"h":6,"rot":3},{"id":"r3","kind":"rack","name":"Dirty rack 2","x":0,"z":7.25,"w":1.5,"d":3,"h":6,"rot":3},{"id":"imybgp5yn4","kind":"rack","name":"Dirty rack 3","x":3,"z":11.5,"w":3,"d":1.5,"h":6,"rot":0},{"id":"imybgp7md5","kind":"rack","name":"Dirty rack 4","x":0,"z":11.5,"w":3,"d":1.5,"h":6,"rot":0}]},{"id":"clean","kind":"section","name":"Cleaning","x":44,"z":16,"w":5,"d":10,"h":2.75,"rot":2,"items":[{"id":"r1","kind":"rack","name":"Chemicals","x":0,"z":3,"w":1.5,"d":3,"h":6,"rot":3},{"id":"s1","kind":"sink","name":"Mop sink","x":3,"z":7.8,"w":2,"d":2,"h":2,"rot":0}]},{"id":"services","kind":"section","name":"Services","x":39,"z":16,"w":5,"d":10,"h":2.75,"rot":2,"items":[{"id":"p1","kind":"box","name":"Electrical panel","x":0,"z":7,"w":1,"d":3,"h":6,"rot":0},{"id":"w1","kind":"box","name":"Water filter","x":3,"z":8,"w":2,"d":2,"h":4,"rot":0}]},{"id":"mens","kind":"section","name":"Mens Lockers","x":54,"z":16,"w":10,"d":8,"h":2.75,"rot":0,"items":[{"id":"w1","kind":"wc","name":"WC 1","x":0,"z":0,"w":4,"d":4,"h":4,"rot":0},{"id":"w2","kind":"wc","name":"WC 2","x":4,"z":0,"w":4,"d":4,"h":4,"rot":0},{"id":"h1","kind":"basin","name":"Hand wash","x":8,"z":0,"w":2,"d":4,"h":2.75,"rot":1},{"id":"l1","kind":"locker","name":"Lockers","x":0,"z":6,"w":4,"d":2,"h":6,"rot":2},{"id":"n1","kind":"bench","name":"Bench","x":9,"z":4.6,"w":1,"d":3,"h":1.5,"rot":1},{"id":"e1","kind":"entry","name":"Entry / exit","x":5.5,"z":7,"w":2.5,"d":1,"h":0.25,"rot":0}]},{"id":"lobby","kind":"section","name":"Staff Entry","x":54,"z":24,"w":10,"d":4,"h":2.75,"rot":0,"items":[{"id":"h1","kind":"basin","name":"Hand wash","x":0.3,"z":0,"w":4,"d":1.5,"h":2.75,"rot":0},{"id":"e1","kind":"entry","name":"Staff in","x":9,"z":0.7,"w":1,"d":3,"h":0.25,"rot":1}]},{"id":"ladies","kind":"section","name":"Ladies Lockers","x":54,"z":28,"w":10,"d":5,"h":2.75,"rot":0,"items":[{"id":"w1","kind":"wc","name":"WC 1","x":6,"z":0.5,"w":4,"d":4,"h":4,"rot":1},{"id":"h1","kind":"basin","name":"Hand wash","x":0,"z":3.5,"w":3,"d":1.5,"h":2.75,"rot":2},{"id":"l1","kind":"locker","name":"Lockers","x":3,"z":3.5,"w":3,"d":1.5,"h":6,"rot":2},{"id":"e1","kind":"entry","name":"Entry / exit","x":1.5,"z":0,"w":2.5,"d":1,"h":0.25,"rot":0}]},{"id":"cafe","kind":"section","name":"Cafe Area","x":36,"z":28,"w":15,"d":10,"h":2.75,"rot":0,"items":[{"id":"t1","kind":"dining","name":"Dining table 1","x":2,"z":2,"w":2.5,"d":6,"h":2.5,"rot":1},{"id":"t2","kind":"dining","name":"Dining table 2","x":7,"z":2,"w":2.5,"d":6,"h":2.5,"rot":1},{"id":"b1","kind":"buffet","name":"Buffet counter","x":12,"z":2,"w":2.5,"d":6,"h":3,"rot":1}]},{"id":"garbage","kind":"section","name":"Garbage","x":54,"z":33,"w":10,"d":5,"h":2.75,"rot":1,"items":[{"id":"b1","kind":"bins","name":"Wet waste","x":0.5,"z":0.8,"w":2,"d":2,"h":3,"rot":0},{"id":"b2","kind":"bins","name":"Dry waste","x":0.5,"z":3.6,"w":2,"d":2,"h":3,"rot":0},{"id":"b3","kind":"bins","name":"Recyclables","x":0.5,"z":6.4,"w":2,"d":2,"h":3,"rot":0}]}],"doors":[["Goods in, food out","l",0.5,5.8],["Emergency exit","b",46.2,48.8],["Returned containers in","r",10.8,14.6],["Staff in","r",24.7,27.7],["Waste out","r",34,37]],"flows":[["Raw food","#2f8a3c",[[-6,4.9],[-0.7,4.9]],[[6.6,4.9],[8.2,4.9],[8.2,21],[23,21],[23,33.5],[27,33.5]],[[23,29],[15,29]],[[15,27],[21.3,27],[21.3,14.6],[38,14.6],[38,8.5]]],["Cooked food","#e0560f",[[38,5.2],[9.4,5.2],[9.4,3.3],[7,3.3]],[[35.2,21.5],[35.2,6.2]],[[14,14.9],[9.4,14.9],[9.4,6.2]],[[-0.7,2.4],[-7,2.4]]],["Dirty utensils","#7a3fb0",[[41,3.9],[47.5,3.9],[47.5,12.4],[52,12.4],[52,8.5]],[[70,12.8],[54,12.8],[54,8.5]]],["Clean utensils","#138fb0",[[63.2,3.5],[63.2,11.4]]],["Garbage","#5c4a35",[[53,14.5],[53,35.5],[56.5,35.5]],[[61,35.5],[70,35.5]]],["Staff","#d01f6d",[[70,26.2],[51.5,26.2],[51.5,27],[48.6,27],[48.6,29.2]]]]}; // used until the sheet answers, or if it can't be reached
+
+/* ---------- The Google Sheet that holds the live layout. Another sheet of the same shape: add ?sheet=ID to the address ---------- */
+const SHEET = new URLSearchParams(location.search).get('sheet')?.match(/^[\w-]{20,80}$/)?.[0] || '1adieD173eBrZlfKV8t795RE7wMoKK8eKkBG7P8y_cSQ';
+const CHECK_EVERY = 10000; // milliseconds
 
 /* ---------- Settings ---------- */
 const FT = 0.3048;            // 1 foot in metres: everything is drawn at real size
@@ -44,13 +48,13 @@ const EYE = 1.6;              // average standing eye height, used on a screen o
 const BODY = 0.2;             // how close your middle can get to equipment
 const SPEED = 1.4;            // average walking speed, metres a second
 const TURN = Math.PI / 6;     // one flick of the right stick
-const ROOM_H = 10, DOOR_H = 7; // ceiling and door height in feet (assumed)
+let ROOM_H = 10, DOOR_H = 7; // ceiling and door height in feet (assumed)
 const START = { x: 8.6, z: 5.4, yaw: -Math.PI / 2 }; // beside the loading deck, looking down the cooking line
 const SNAP = 0.25;            // equipment moves in steps of a quarter foot
-const KEY = 'kitchen-walk-v1';
+const KEY = 'kitchen-walk-v2';
 
 const $ = id => document.getElementById(id), clamp = (n, a, b) => Math.min(b, Math.max(a, n));
-const SITE = PLAN.site, V3 = THREE.Vector3;
+const V3 = THREE.Vector3; let SITE = PLAN.site;
 
 /* ---------- Materials: one shared material for nearly everything. Color and shine are stored per corner ---------- */
 const P = { // name: [color, shine]
@@ -181,9 +185,12 @@ const BUILD = {
     const k = Math.max(1, Math.round(w / 1.7)), p = w / k; for (let i = 0; i < k; i++) for (const y of [y0 + t, y0 + H * .52]) { const x = -w / 2 + p * (i + .5); g.b('china', p * .7, .5, d * .6, x, y + .28, -.1); g.b(FOOD[(i + (y > 1 ? 2 : 0)) % 5], p * .6, .06, d * .5, x, y + .55, -.1); }
     return Array.from({ length: k }, (_, i) => doorSpec(-w / 2 + p * i, d / 2 - .1, p, H, y0, (m, W, hh) => { m.b('lite', W - .05, hh, .1, W / 2, hh / 2, .03); m.b('dark', .08, hh * .4, .12, W - .2, hh * .55, .12); }, -1.5));
   },
+  counter(g, o, w, d, h) { g.b('steel', w - .12, h - .4, d - .12, 0, (h - .4) / 2 + .25, 0); g.b('lite', w, .15, d, 0, h - .075, 0); const n = Math.max(1, Math.round(w / 1.75)), p = (w - .2) / n; for (let i = 0; i < n; i++) { const x = -w / 2 + .1 + p * (i + .5); g.b('lite', p - .1, h - .8, .05, x, h / 2, d / 2 - .04); g.b('dark', p * .4, .06, .08, x, h - .6, d / 2); } },
+  cart(g, o, w, d, h) { wheels(g, w, d, .17); for (const a of [-1, 1]) for (const b of [-1, 1]) g.b('dark', .09, h - .35, .09, a * (w / 2 - .12), (h - .35) / 2 + .32, b * (d / 2 - .12)); g.b('lite', w, .12, d, 0, h - .06, 0); const k = Math.max(2, Math.round(w)), p = (w - .3) / k; for (const [y, q] of [[.5, 0], [h * .5, 2]]) { g.b('lite', w - .16, .07, d - .16, 0, y, 0); for (let i = 0; i < k; i++) { const x = -w / 2 + .15 + p * (i + .5); g.b('steel', p - .08, .24, d - .4, x, y + .15, 0); g.b(FOOD[(i + q) % 4], p - .2, .04, d - .54, x, y + .27, 0); } } },
+  hot(g, o, w, d, h) { g.legs(w, d, .4); g.b('steel', w, h - .35, d - .14, 0, (h - .35) / 2 + .35, -.07); g.b('org', w - .1, .28, .06, 0, h - .22, d / 2 - .1); for (const y of [.27, .68]) { g.b('lite', w - .16, h * .36, .1, 0, h * y + .1, d / 2 - .1); g.b('dark', w * .4, .08, .12, 0, h * y + .1 + h * .14, d / 2 - .02); } },
   box(g, o, w, d, h) { g.b('dark', w - .3, .2, d - .3, 0, .1, 0); g.b(/water/i.test(o.name) ? 'bin2' : 'steel', w, h - .2, d, 0, h / 2 + .1, 0); g.b('lite', w * .8, h * .7, .05, 0, h * .55, d / 2 + .02); g.b('dark', .1, .4, .1, w * .28, h * .55, d / 2 + .07); g.c('knob', .1, .08, -w * .2, h * .8, d / 2 + .07, .1, 8, 'z'); },
 };
-const TOPS = { table: 0, roll: 0, gas: .17, deck: .04, pallet: 0, dining: 0, basin: 0, buffet: .06, fridge: 0, bench: 0 }; // flat places a pot can stand
+const TOPS = { table: 0, counter: 0, cart: 0, roll: 0, gas: .17, deck: .04, pallet: 0, dining: 0, basin: 0, buffet: .06, fridge: 0, bench: 0 }; // flat places a pot can stand
 
 /* ---------- Scene ---------- */
 const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
@@ -195,12 +202,13 @@ const camera = new THREE.PerspectiveCamera(68, 1, .05, 60); camera.rotation.orde
 const rig = new THREE.Group(); rig.add(camera); scene.add(rig);
 const sun = new THREE.DirectionalLight('#fff6e6', 1.15); sun.position.set(-4, 10, 6);
 scene.add(sun, new THREE.HemisphereLight('#ffffff', '#efe8da', 2.2));
-const world = new THREE.Group(); scene.add(world); // x and z in metres from the back left corner
+const world = new THREE.Group(), stage = new THREE.Group(); world.add(stage); scene.add(world); // stage is emptied and rebuilt when the sheet changes
+// // x and z in metres from the back left corner
 
 /* ---------- Turn sections inside the plan into items on one floor ---------- */
 const spin = (x, z, r) => [[x, z], [-z, x], [-x, -z], [z, -x]][r & 3]; // quarter turns clockwise, seen from above
 const items = [], entries = [], walls = [], doors = [], pots = [];
-for (const s of PLAN.secs) {
+function readItems() { for (const s of PLAN.secs) {
   const W = s.rot % 2 ? s.d : s.w, D = s.rot % 2 ? s.w : s.d, cx = s.x + s.w / 2, cz = s.z + s.d / 2;
   for (const o of s.items) {
     const [x, z] = spin(o.x + o.w / 2 - W / 2, o.z + o.d / 2 - D / 2, s.rot), it = { ...o, uid: s.id + '.' + o.id, sec: s, cx: cx + x, cz: cz + z, rot: (s.rot + o.rot) % 4, w: o.rot % 2 ? o.d : o.w, d: o.rot % 2 ? o.w : o.d };
@@ -208,7 +216,7 @@ for (const s of PLAN.secs) {
     it.home = { cx: it.cx, cz: it.cz, rot: it.rot };
     (o.kind === 'entry' ? entries : items).push(it);
   }
-}
+} }
 const size = it => it.rot % 2 ? [it.d, it.w] : [it.w, it.d];
 function localBox(it, x, z, w, d, y0, y1) { const [a, b] = spin(x, z, it.rot), [u, v] = it.rot % 2 ? [d, w] : [w, d]; return new THREE.Box3(new V3((it.cx + a - u / 2) * FT, y0 * FT, (it.cz + b - v / 2) * FT), new V3((it.cx + a + u / 2) * FT, y1 * FT, (it.cz + b + v / 2) * FT)); }
 function boxesOf(it) { // what you bump into and point at
@@ -221,12 +229,12 @@ function boxesOf(it) { // what you bump into and point at
   return l;
 }
 const yawOf = r => -r * Math.PI / 2, M4 = new THREE.Matrix4(), Q = new THREE.Quaternion(), UP = new V3(0, 1, 0), ONE = new V3(1, 1, 1);
-for (const it of items) {
-  const g = new Model(), dl = BUILD[it.kind](g, it, it.w - .04, it.d - .04, it.h) || [];
-  it.mesh = g.mesh(); world.add(it.mesh); it.doors = [];
-  for (const s of dl) { const k = new Model(); s.build(k, s.w, s.h); const m = k.mesh(); world.add(m); const q = { it, s, mesh: m, t: 0 }; it.doors.push(q); doors.push(q); }
+function makeItems() { for (const it of items) {
+  const g = new Model(), dl = (BUILD[it.kind] || BUILD.box)(g, it, it.w - .04, it.d - .04, it.h) || [];
+  it.mesh = g.mesh(); stage.add(it.mesh); it.doors = [];
+  for (const s of dl) { const k = new Model(); s.build(k, s.w, s.h); const m = k.mesh(); stage.add(m); const q = { it, s, mesh: m, t: 0 }; it.doors.push(q); doors.push(q); }
   if (it.kind === 'gas') { it.on = true; for (const b of burnersOf(it, it.w - .04, it.d - .04)) pots.push({ home: it, burner: b, it, wide: b.wide, r: b.wide ? b.r * 1.12 : b.r * .98, h: b.wide ? b.r * .55 : b.r * 1.25, food: b.wide ? ['veg', 'org', 'dal'][b.i % 3] : (it.uid.charCodeAt(it.uid.length - 1) + b.i) % 2 ? 'dal' : 'rice', lx: b.x, lz: b.z, pos: new V3() }); }
-}
+} }
 function seat(it) { // put one item, its doors and whatever stands on it in place
   it.mesh.matrix.compose(new V3(it.cx * FT, 0, it.cz * FT), Q.setFromAxisAngle(UP, yawOf(it.rot)), ONE); it.mesh.matrixWorldNeedsUpdate = true;
   for (const q of it.doors) { q.mesh.matrix.copy(it.mesh.matrix).multiply(M4.compose(new V3(q.s.x * FT, q.s.y * FT, q.s.z * FT), Q.setFromAxisAngle(UP, q.s.angle * q.t), ONE)); q.mesh.matrixWorldNeedsUpdate = true; }
@@ -236,15 +244,16 @@ function seat(it) { // put one item, its doors and whatever stands on it in plac
 
 /* ---------- Building: outer walls, room partitions, ceiling, ground. One mesh ---------- */
 const signs = [];
-{
+let building;
+function makeBuilding() {
   const g = new Model(), { w, d } = SITE, H = ROOM_H;
   const wall = (mat, x0, z0, x1, z1, y0 = 0, y1 = H) => { g.b(mat, x1 - x0, y1 - y0, z1 - z0, (x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2); if (y0 < 5) walls.push(new THREE.Box3(new V3(x0 * FT, y0 * FT, z0 * FT), new V3(x1 * FT, y1 * FT, z1 * FT))); };
   // A straight run with door openings: `holes` are [from, to] along it.
-  const run = (len, holes, put) => { let p = 0; for (const [a, b] of [...holes].sort((m, n) => m[0] - n[0])) { if (a > p) put(p, a, 0, H); put(a, b, DOOR_H, H); p = b; } if (len > p) put(p, len, 0, H); };
+  const run = (len, holes, put) => { let p = 0; for (let [a, b] of [...holes].sort((m, n) => m[0] - n[0])) { a = clamp(a, p, len); b = clamp(b, a, len); if (b - a < .1) continue; if (a > p) put(p, a, 0, H); put(a, b, DOOR_H, H); p = b; } if (len > p) put(p, len, 0, H); };
   const holes = k => PLAN.doors.filter(q => q[1] === k).map(q => [q[2], q[3]]), t = .4;
   run(w, holes('b'), (a, b, l, h) => wall('shell', a || -t, -t, b === w ? w + t : b, 0, l, h)); run(w, holes('f'), (a, b, l, h) => wall('shell', a || -t, d, b === w ? w + t : b, d + t, l, h));
   run(d, holes('l'), (a, b, l, h) => wall('shell', -t, a, 0, b, l, h)); run(d, holes('r'), (a, b, l, h) => wall('shell', w, a, w + t, b, l, h));
-  for (const [n, k, a, b] of PLAN.doors) { const m = (a + b) / 2; signs.push({ text: n, x: k === 'l' ? 1.9 : k === 'r' ? w - 1.9 : m, z: k === 'b' ? 1.9 : k === 'f' ? d - 1.9 : m, y: 7.9, door: true }); }
+  for (const [n, k, a, b] of PLAN.doors) { const m = Math.min((a + b) / 2, k === 'l' || k === 'r' ? d : w); signs.push({ text: n, x: k === 'l' ? 1.9 : k === 'r' ? w - 1.9 : m, z: k === 'b' ? 1.9 : k === 'f' ? d - 1.9 : m, y: 7.9, door: true }); }
   const ROOMS = { cafe: [['b', 10.5, 14.5]], garbage: [['b', 1, 4], ['f', 1, 4]], services: [['f', 1, 4]], clean: [['f', 1.5, 4.5]], mens: [['f', 5.5, 8]], ladies: [['b', 1.5, 4]] };
   for (const s of PLAN.secs) {
     const W = s.rot % 2 ? s.d : s.w, D = s.rot % 2 ? s.w : s.d, cx = s.x + s.w / 2, cz = s.z + s.d / 2, R = ROOMS[s.id]; signs.push({ text: s.name, x: cx, z: cz, y: R ? 7.6 : 8.2 }); if (!R) continue;
@@ -255,21 +264,25 @@ const signs = [];
   }
   g.b('ceil', w, .1, d, w / 2, H + .05, d / 2); for (let x = 5; x < w; x += 9) for (let z = 5; z < d; z += 9.3) g.b('lamp', 4, .05, 1, x, H - .02, z);
   g.b('ground', w + 60, .1, d + 60, w / 2, -.12, d / 2);
-  const m = g.mesh(); world.add(m); m.updateMatrix(); var building = m;
+  building = g.mesh(); stage.add(building);
 }
 
 /* ---------- Floor: tiles, zone colors, soft shadows, mats and flow lines are all painted into one picture ---------- */
-const PX = 32, floorCanvas = document.createElement('canvas'); floorCanvas.width = SITE.w * PX; floorCanvas.height = SITE.d * PX;
-const floorTex = new THREE.CanvasTexture(floorCanvas); floorTex.colorSpace = THREE.SRGBColorSpace; floorTex.anisotropy = 4;
-{ const f = new THREE.Mesh(new THREE.PlaneGeometry(SITE.w * FT, SITE.d * FT).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: floorTex })); f.position.set(SITE.w * FT / 2, 0, SITE.d * FT / 2); f.updateMatrix(); f.matrixAutoUpdate = false; world.add(f); }
+const PX = 32, floorCanvas = document.createElement('canvas'); let floorTex;
+function makeFloor() {
+  const k = Math.min(1, 4096 / PX / Math.max(SITE.w, SITE.d)); floorPx = PX * k; floorCanvas.width = SITE.w * floorPx; floorCanvas.height = SITE.d * floorPx;
+  floorTex?.dispose(); floorTex = new THREE.CanvasTexture(floorCanvas); floorTex.colorSpace = THREE.SRGBColorSpace; floorTex.anisotropy = 4;
+  const f = new THREE.Mesh(new THREE.PlaneGeometry(SITE.w * FT, SITE.d * FT).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: floorTex })); f.position.set(SITE.w * FT / 2, 0, SITE.d * FT / 2); f.userData.own = true; stage.add(f);
+}
+let floorPx = PX;
 const TINT = ['#f3e2b4', '#dbe5c8', '#f0d5bf', '#d3dfe8', '#e6d8e6', '#cfe4ea', '#dcdef0', '#efd9e1', '#dfd7c8', '#dde2e4'];
 let showFlow = false;
 function paintFloor() {
-  const g = floorCanvas.getContext('2d'), { w, d } = SITE; g.setTransform(PX, 0, 0, PX, 0, 0); g.filter = 'none'; g.fillStyle = '#e4dece'; g.fillRect(0, 0, w, d);
+  const g = floorCanvas.getContext('2d'), { w, d } = SITE; g.setTransform(floorPx, 0, 0, floorPx, 0, 0); g.filter = 'none'; g.fillStyle = '#e4dece'; g.fillRect(0, 0, w, d);
   PLAN.secs.forEach((s, i) => { g.fillStyle = TINT[i % 10]; g.fillRect(s.x, s.z, s.w, s.d); });
   g.fillStyle = 'rgba(90,80,60,.16)'; for (let x = 0; x <= w; x++) g.fillRect(x - .02, 0, .04, d); for (let z = 0; z <= d; z++) g.fillRect(0, z - .02, w, .04);
   for (const e of entries) { const [a, b] = size(e); g.fillStyle = '#2f7d5b'; g.fillRect(e.cx - a / 2, e.cz - b / 2, a, b); }
-  g.filter = `blur(${PX * .28}px)`; g.fillStyle = 'rgba(40,32,16,.5)'; for (const it of items) { const [a, b] = size(it), k = it.kind === 'chiller' || it.kind === 'wc' ? .2 : .55; g.globalAlpha = k + .25; g.fillRect(it.cx - a / 2 - .08, it.cz - b / 2 - .08, a + .16, b + .16); } g.globalAlpha = .6;
+  g.filter = `blur(${floorPx * .28}px)`; g.fillStyle = 'rgba(40,32,16,.5)'; for (const it of items) { const [a, b] = size(it), k = it.kind === 'chiller' || it.kind === 'wc' ? .2 : .55; g.globalAlpha = k + .25; g.fillRect(it.cx - a / 2 - .08, it.cz - b / 2 - .08, a + .16, b + .16); } g.globalAlpha = .6;
   for (const b of walls) g.fillRect(b.min.x / FT - .1, b.min.z / FT - .1, (b.max.x - b.min.x) / FT + .2, (b.max.z - b.min.z) / FT + .2); g.filter = 'none'; g.globalAlpha = 1;
   if (showFlow) PLAN.flows.forEach(([, c, ...paths]) => { g.strokeStyle = g.fillStyle = c; g.lineWidth = .34; g.lineJoin = 'round';
     for (const p of paths) { g.beginPath(); p.forEach(([x, z], i) => i ? g.lineTo(x, z) : g.moveTo(x, z)); g.stroke(); for (let i = 1; i < p.length; i++) { const [a, b] = [p[i - 1], p[i]], L = Math.hypot(b[0] - a[0], b[1] - a[1]); if (i < p.length - 1 && L < 6) continue; const k = i === p.length - 1 ? 1 : .5; g.save(); g.translate(a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k); g.rotate(Math.atan2(b[1] - a[1], b[0] - a[0])); g.beginPath(); g.moveTo(.1, 0); g.lineTo(-.9, .6); g.lineTo(-.9, -.6); g.fill(); g.restore(); } } });
@@ -277,13 +290,15 @@ function paintFloor() {
 }
 
 /* ---------- Pots, food and flames: shared shapes, drawn in five calls for all of them ---------- */
-const potMesh = {}, foodMesh = new THREE.InstancedMesh(new THREE.CircleGeometry(1, 14).rotateX(-Math.PI / 2), new THREE.MeshLambertMaterial(), pots.length);
-for (const [k, mat, low] of [['pot', 'pot', .88], ['wok', 'dark', .5]]) { const g = new Model(); g.put(new THREE.CylinderGeometry(1, low, 1, 16, 1, true), mat, 1 / FT, 1 / FT, 1 / FT, 0, .5 / FT, 0); g.put(new THREE.CylinderGeometry(low * .96, .93, 1, 16, 1, true).scale(-1, -1, 1), mat, 1 / FT, .96 / FT, 1 / FT, 0, .52 / FT, 0); g.c(mat, low / FT, .02 / FT, 0, .01 / FT, 0, low / FT, 16); for (const a of [-1, 1]) g.b('iron', .22 / FT, .1 / FT, .36 / FT, a * 1.07 / FT, .8 / FT, 0); g.idx = g.idx.slice(); const m = new THREE.InstancedMesh(g.geometry(), solidTwo(), pots.length); potMesh[k] = m; }
+const potMesh = {}, potGeo = {}, twoSided = solidTwo(), foodGeo = new THREE.CircleGeometry(1, 14).rotateX(-Math.PI / 2), foodMat = new THREE.MeshLambertMaterial(); let foodMesh, flames;
+for (const [k, mat, low] of [['pot', 'pot', .88], ['wok', 'dark', .5]]) { const g = new Model(); g.put(new THREE.CylinderGeometry(1, low, 1, 16, 1, true), mat, 1 / FT, 1 / FT, 1 / FT, 0, .5 / FT, 0); g.put(new THREE.CylinderGeometry(low * .96, .93, 1, 16, 1, true).scale(-1, -1, 1), mat, 1 / FT, .96 / FT, 1 / FT, 0, .52 / FT, 0); g.c(mat, low / FT, .02 / FT, 0, .01 / FT, 0, low / FT, 16); for (const a of [-1, 1]) g.b('iron', .22 / FT, .1 / FT, .36 / FT, a * 1.07 / FT, .8 / FT, 0); potGeo[k] = g.geometry(); }
 function solidTwo() { const m = solid.clone(); m.onBeforeCompile = solid.onBeforeCompile; m.side = THREE.DoubleSide; return m; }
 const flameGeo = (() => { const p = [], c = []; for (let i = 0; i < 10; i++) { const a = i / 10 * 6.283, b = .28; for (const [r, t, y, k] of [[.55, -b, 0, 0], [.55, b, 0, 0], [.8, 0, 1, 1]]) { p.push(Math.cos(a + t) * r, y, Math.sin(a + t) * r); c.push(k ? 1 : .1, k ? .62 : .45, k ? .15 : 1); } } const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('color', new THREE.Float32BufferAttribute(c, 3)); return g; })();
-const flames = new THREE.InstancedMesh(flameGeo, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide }), pots.length);
-for (const m of [potMesh.pot, potMesh.wok, foodMesh, flames]) { m.frustumCulled = false; world.add(m); }
-pots.forEach((p, i) => foodMesh.setColorAt(i, P[p.food].c));
+const flameMat = new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide });
+function makePots() {
+  const n = Math.max(1, pots.length), I = (g, m) => { const x = new THREE.InstancedMesh(g, m, n); x.frustumCulled = false; x.count = pots.length; stage.add(x); return x; };
+  for (const k in potGeo) potMesh[k] = I(potGeo[k], twoSided); foodMesh = I(foodGeo, foodMat); flames = I(flameGeo, flameMat); pots.forEach((p, i) => foodMesh.setColorAt(i, P[p.food].c));
+}
 function drawPots() {
   const n = { pot: 0, wok: 0 }; pots.forEach((p, i) => { const k = p.wide ? 'wok' : 'pot', r = p.r * FT, h = p.h * FT; Q.setFromAxisAngle(UP, p.yaw || 0); potMesh[k].setMatrixAt(n[k]++, M4.compose(p.pos, Q, new V3(r, h, r))); foodMesh.setMatrixAt(i, M4.compose(new V3(p.pos.x, p.pos.y + h * .86, p.pos.z), Q, new V3(r * .9, 1, r * .9)));
     const it = p.home, [x, z] = spin(p.burner.x, p.burner.z, it.rot), s = it.on ? 1 : 0; flames.setMatrixAt(i, M4.compose(new V3((it.cx + x) * FT, (it.h + .07) * FT, (it.cz + z) * FT), Q.identity(), new V3(p.burner.r * FT * 1.1 * s, .14 * FT * s, p.burner.r * FT * 1.1 * s))); });
@@ -291,29 +306,36 @@ function drawPots() {
 }
 
 /* ---------- People at average size (1.65 m tall, 45 cm shoulders), to judge the aisles by ---------- */
-const people = (() => {
+const peopleGeo = (() => {
   const g = new Model(), m = 1 / FT, b = (c, w, h, d, x, y, z) => g.b(c, w * m, h * m, d * m, x * m, y * m, z * m), c = (k, r, h, x, y, z, l = r) => g.c(k, r * m, h * m, x * m, y * m, z * m, l * m, 10);
   for (const a of [-1, 1]) { c('trouser', .085, .78, a * .1, .44, 0, .065); b('shoe', .1, .08, .26, a * .1, .04, -.04); c('coat', .05, .3, a * .225, 1.2, 0, .045); g.put(cylGeo(8, .8), 'coat', .042 * m, .28 * m, .042 * m, a * .21 * m, 1.05 * m, -.14 * m, -1.45); g.s('skin', .045 * m, .035 * m, .06 * m, a * .2 * m, 1.06 * m, -.31 * m); }
   g.put(cylGeo(10, .82), 'coat', .2 * m, .6 * m, .13 * m, 0, 1.08 * m, 0); g.s('coat', .22 * m, .09 * m, .12 * m, 0, 1.36 * m, 0); c('skin', .05, .1, 0, 1.43, 0); g.s('skin', .085 * m, .115 * m, .1 * m, 0, 1.54 * m, 0); c('coat', .1, .1, 0, 1.64, 0, .09);
-  const at = [[15.4, 3.6, 0], [31, 3.6, 0], [35.4, 19, -Math.PI / 2], [3.5, 33.5, Math.PI / 2], [57.5, 6.5, 0]], im = new THREE.InstancedMesh(g.geometry(), solid, at.length);
-  at.forEach(([x, z, r], i) => im.setMatrixAt(i, M4.compose(new V3(x * FT, 0, z * FT), Q.setFromAxisAngle(UP, r), ONE))); im.frustumCulled = false; world.add(im); return im;
+  return g.geometry();
 })();
+let people, showPeople = true;
+function makePeople() {
+  const at = [[15.4, 3.6, 0], [31, 3.6, 0], [35.4, 19, -Math.PI / 2], [3.5, 33.5, Math.PI / 2], [57.5, 6.5, 0]].map(([x, z, r]) => [x < SITE.w - 1 && z < SITE.d - 1 ? freeSpot(x * FT, z * FT) : null, r]).filter(q => q[0]); // step aside if equipment now stands there
+  people = new THREE.InstancedMesh(peopleGeo, solid, 5); people.count = at.length; people.visible = showPeople; people.frustumCulled = false; stage.add(people);
+  at.forEach(([[x, z], r], i) => people.setMatrixAt(i, M4.compose(new V3(x, 0, z), Q.setFromAxisAngle(UP, r), ONE)));
+}
 
 /* ---------- Name signs: one picture, one draw, always turned to face you ---------- */
-const signMesh = (() => {
+let signMesh, showSigns = true;
+function makeSigns() {
   const rows = Math.ceil(signs.length / 2), c = document.createElement('canvas'); c.width = 1024; c.height = rows * 96; const g = c.getContext('2d'), uv = [], ix = [];
   signs.forEach((s, i) => { const x = i % 2 * 512, y = (i >> 1) * 96; g.fillStyle = s.door ? '#8a2a14' : '#231b06'; g.fillRect(x, y, 512, 96); g.fillStyle = '#fff'; g.font = '600 50px system-ui,sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText(s.text, x + 256, y + 50, 480); const u = x / 1024, v = 1 - (y + 96) / c.height, b = 96 / c.height; uv.push(u, v, u + .5, v, u + .5, v + b, u, v + b); const k = i * 4; ix.push(k, k + 1, k + 2, k, k + 2, k + 3); });
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; const geo = new THREE.BufferGeometry(); geo.setAttribute('position', new THREE.Float32BufferAttribute(new Float32Array(signs.length * 12), 3)); geo.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); geo.setIndex(ix);
-  const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ map: t })); m.frustumCulled = false; world.add(m); return m;
-})();
+  const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ map: t })); m.frustumCulled = false; m.userData.own = true; m.visible = showSigns; stage.add(m); signMesh = m;
+}
 function faceSigns(h) { const a = signMesh.geometry.attributes.position; signs.forEach((s, i) => { const x = s.x * FT, z = s.z * FT, y = s.y * FT, l = Math.hypot(h.x - x, h.z - z) || 1, ux = (h.z - z) / l * .52, uz = -(h.x - x) / l * .52; [[-1, -1], [1, -1], [1, 1], [-1, 1]].forEach(([u, v], k) => a.setXYZ(i * 4 + k, x + ux * u, y + v * .0975, z + uz * u)); }); a.needsUpdate = true; }
 
 /* ---------- Saving, undo ---------- */
 const past = [], snapshot = () => items.map(i => [i.cx, i.cz, i.rot]), restore = s => items.forEach((i, k) => { [i.cx, i.cz, i.rot] = s[k]; });
-function refresh(save = true) { items.forEach(seat); drawPots(); paintFloor(); paintMap(); if (save) try { localStorage.setItem(KEY, JSON.stringify(Object.fromEntries(items.filter(i => i.cx !== i.home.cx || i.cz !== i.home.cz || i.rot !== i.home.rot).map(i => [i.uid, [i.cx, i.cz, i.rot]])))); } catch {} }
+function refresh(save = true) { items.forEach(seat); drawPots(); paintFloor(); paintMap(); if (save) try { localStorage.setItem(KEY, JSON.stringify({ plan: planId(), moves: Object.fromEntries(items.filter(i => i.cx !== i.home.cx || i.cz !== i.home.cz || i.rot !== i.home.rot).map(i => [i.uid, [i.cx, i.cz, i.rot]])) })); } catch {} }
 function undo() { if (!past.length) return say2('Nothing to undo'); restore(past.pop()); refresh(); say2('Last move undone'); }
 function resetLayout() { past.push(snapshot()); for (const i of items) Object.assign(i, i.home); for (const p of pots) if (!p.held) { p.it = p.home; p.lx = p.burner.x; p.lz = p.burner.z; p.yaw = 0; } refresh(); say2('Back to the saved plan'); }
-try { const s = JSON.parse(localStorage.getItem(KEY)) || {}; for (const i of items) { const v = s[i.uid]; if (Array.isArray(v) && v.every(Number.isFinite)) { i.cx = clamp(v[0], 0, SITE.w); i.cz = clamp(v[1], 0, SITE.d); i.rot = v[2] & 3; } } } catch {}
+const planId = () => { let h = 0; for (const c of JSON.stringify(PLAN)) h = (h * 31 + c.charCodeAt(0)) | 0; return h; };
+function readTries() { try { const t = JSON.parse(localStorage.getItem(KEY)), s = t?.plan === planId() ? t.moves : {}; for (const i of items) { const v = s[i.uid]; if (Array.isArray(v) && v.every(Number.isFinite)) { i.cx = clamp(v[0], 0, SITE.w); i.cz = clamp(v[1], 0, SITE.d); i.rot = v[2] & 3; } } } catch {} }
 
 /* ---------- Moving about ---------- */
 const head = new V3(0, EYE, 0), headQ = new THREE.Quaternion(); // where your head is inside the rig
@@ -365,9 +387,9 @@ function showTag(lines, bad) { const k = lines.join('|') + !!bad; if (k === tagT
 function outlineItem(it, bad) { const [a, b] = size(it); outline.scale.set(a * FT + .02, it.h * FT + .02, b * FT + .02); outline.position.set(it.cx * FT, it.h * FT / 2, it.cz * FT); outline.material.color.set(bad ? '#e0200c' : '#f4b820'); outline.visible = true; }
 
 /* ---------- Map on the left controller, with the controls written under it ---------- */
-const map = canvasPlane(.4, .4, 1024, 1024), MAPK = 1000 / SITE.w, here = new THREE.Mesh(new THREE.ConeGeometry(.007, .02, 8), new THREE.MeshBasicMaterial({ color: '#c22a17' })); map.m.add(here);
+let MAPK = 1; const map = canvasPlane(.4, .4, 1024, 1024), here = new THREE.Mesh(new THREE.ConeGeometry(.007, .02, 8), new THREE.MeshBasicMaterial({ color: '#c22a17' })); map.m.add(here);
 function paintMap() {
-  const { g } = map, k = MAPK; g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = '#fffdf6'; g.fillRect(0, 0, 1024, 1024); g.setTransform(k, 0, 0, k, 12, 12);
+  const { g } = map, k = MAPK = Math.min(1000 / SITE.w, 690 / SITE.d); g.setTransform(1, 0, 0, 1, 0, 0); g.fillStyle = '#fffdf6'; g.fillRect(0, 0, 1024, 1024); g.setTransform(k, 0, 0, k, 12, 12);
   g.fillStyle = '#e9e2d0'; g.fillRect(0, 0, SITE.w, SITE.d); PLAN.secs.forEach((s, i) => { g.fillStyle = TINT[i % 10]; g.fillRect(s.x, s.z, s.w, s.d); }); g.fillStyle = '#8d979c'; for (const i of items) { const [a, b] = size(i); g.fillRect(i.cx - a / 2 + .08, i.cz - b / 2 + .08, a - .16, b - .16); }
   g.fillStyle = '#4a3a18'; for (const b of walls) g.fillRect(b.min.x / FT, b.min.z / FT, (b.max.x - b.min.x) / FT, (b.max.z - b.min.z) / FT);
   g.setTransform(1, 0, 0, 1, 12, 12); g.textAlign = 'center'; g.textBaseline = 'middle'; g.lineJoin = 'round'; g.lineWidth = 7; g.strokeStyle = '#fffdf6'; g.fillStyle = '#231b06';
@@ -421,10 +443,10 @@ function updateHand(h, dt) {
 /* ---------- Switches ---------- */
 const press = (id, v) => $(id).setAttribute('aria-pressed', v);
 let noteUntil = 0; const say2 = t => { note = t; noteUntil = performance.now() + 1800; }; let note = '';
-function toggleSigns() { signMesh.visible = !signMesh.visible; press('bsign', signMesh.visible); }
+function toggleSigns() { signMesh.visible = showSigns = !showSigns; press('bsign', showSigns); }
 function toggleFlow() { showFlow = !showFlow; press('bflow', showFlow); paintFloor(); }
 function toggleMap() { map.m.visible = !map.m.visible; }
-$('bsign').onclick = toggleSigns; $('bflow').onclick = toggleFlow; $('bundo').onclick = undo; $('breset').onclick = resetLayout; $('bpeople').onclick = () => { people.visible = !people.visible; press('bpeople', people.visible); };
+$('bsign').onclick = toggleSigns; $('bflow').onclick = toggleFlow; $('bundo').onclick = undo; $('breset').onclick = resetLayout; $('bpeople').onclick = () => { people.visible = showPeople = !showPeople; press('bpeople', showPeople); };
 
 /* ---------- Screen controls: drag to look, WASD to walk, click to use, right-drag to move equipment ---------- */
 let pitch = -.1, drag = null, over = null; const keys = new Set(), caster = new THREE.Raycaster(), el = renderer.domElement;
@@ -467,7 +489,52 @@ function resize() { if (renderer.xr.isPresenting) return; camera.aspect = innerW
 addEventListener('resize', resize);
 
 /* ---------- Go ---------- */
-refresh(false); standAt(START.x * FT, START.z * FT, START.yaw); resize(); check(); window.appReady = true;
+function build() { // everything that depends on the layout, from scratch
+  for (const h of hands) { h.move = h.pot = null; } drag = null; over = null; past.length = 0;
+  for (const m of [...stage.children]) { stage.remove(m); if (m.isInstancedMesh) m.dispose(); else m.geometry.dispose(); if (m.userData.own) { m.material.map?.dispose(); m.material.dispose(); } }
+  for (const l of [items, entries, walls, doors, pots, signs]) l.length = 0;
+  SITE = PLAN.site; ROOM_H = PLAN.ceiling || 10; DOOR_H = PLAN.door || 7;
+  readItems(); makeItems(); makeBuilding(); makeFloor(); makePots(); makeSigns(); readTries(); refresh(false); makePeople();
+}
+
+/* ---------- Reading the sheet ---------- */
+function parseCSV(t) { const rows = [[]]; let c = '', q = false; for (let i = 0; i < t.length; i++) { const k = t[i]; if (q) { if (k === '"') { if (t[i + 1] === '"') { c += '"'; i++; } else q = false; } else c += k; } else if (k === '"') q = true; else if (k === ',') { rows.at(-1).push(c); c = ''; } else if (k === '\n') { rows.at(-1).push(c); c = ''; rows.push([]); } else if (k !== '\r') c += k; } rows.at(-1).push(c); return rows.filter(r => r.some(v => v.trim())); }
+const tabURL = (tab, out) => `https://docs.google.com/spreadsheets/d/${SHEET}/gviz/tq?tqx=${out}&headers=1&sheet=${encodeURIComponent(tab)}&t=${Date.now()}`;
+let byScript = false, calls = 0;
+async function readTab(tab) {
+  if (!byScript) try { const r = await fetch(tabURL(tab, 'out:csv'), { cache: 'no-store' }); if (!r.ok) throw Error('http'); const t = await r.text(); if (/^\s*</.test(t)) throw Error('login'); return parseCSV(t); } catch (e) { if (!(e instanceof TypeError)) throw e; byScript = true; }
+  return new Promise((ok, no) => { // Google's other way of answering, for browsers where the first is blocked
+    const n = 'sheetAnswer' + ++calls, s = document.createElement('script'), end = f => v => { clearTimeout(t); delete window[n]; s.remove(); f(v); }, t = setTimeout(() => end(no)(Error('no answer')), 9000);
+    window[n] = a => a.table ? end(ok)([a.table.cols.map(c => c.label || ''), ...a.table.rows.map(r => r.c.map(c => c?.v == null ? '' : String(c.v)))]) : end(no)(Error('sheet')); s.onerror = () => end(no)(Error('offline')); s.src = tabURL(tab, 'responseHandler:' + n); document.head.append(s);
+  });
+}
+function planFrom(t, notes) { // the sheet is typed by hand, so every row is checked; a bad row is left out and named
+  const table = (rows, first) => { if (!rows?.length || rows[0][0].trim() !== first) throw Error(`The sheet has no tab that starts with "${first}"`); return rows.slice(1).map((r, i) => ({ r, n: i + 2 })); };
+  const num = (v, a, b) => { const n = v?.trim?.() === '' || v == null ? NaN : Number(v); return Number.isFinite(n) ? clamp(n, a, b) : NaN; }, bad = (tab, n, why) => notes.push(`${tab} row ${n}: ${why}`);
+  const set = Object.fromEntries(table(t.Settings, 'Setting').map(({ r }) => [r[0].trim().toLowerCase(), r[1]])), site = { w: num(set['floor width'], 10, 200), d: num(set['floor depth'], 10, 200) }; if (!(site.w && site.d)) throw Error('Floor width or depth is missing in Settings');
+  const secs = [], find = {}; for (const { r, n } of table(t.Sections, 'Section ID')) { const [id, name] = r.map(v => v.trim()), v = [num(r[2], 0, 200), num(r[3], 0, 200), num(r[4], .5, 200), num(r[5], .5, 200)]; if (!id || v.some(Number.isNaN)) { bad('Sections', n, 'a number or ID is missing'); continue; } if (find[id]) { bad('Sections', n, 'ID used twice'); continue; } secs.push(find[id] = { id, name: name.slice(0, 40), x: v[0], z: v[1], w: v[2], d: v[3], rot: (num(r[6], -99, 99) || 0) & 3, items: [] }); }
+  if (!secs.length) throw Error('The Sections tab is empty'); const seen = new Set();
+  for (const { r, n } of table(t.Equipment, 'Section ID')) { const [sid, id, kind, name] = r.map(v => v.trim()), v = [num(r[4], -50, 200), num(r[5], -50, 200), num(r[6], .3, 60), num(r[7], .3, 60), num(r[8], .1, 12)], s = find[sid]; if (!s) { bad('Equipment', n, `no section "${sid}"`); continue; } if (v.some(Number.isNaN)) { bad('Equipment', n, 'a number is missing'); continue; } if (kind !== 'entry' && !BUILD[kind]) { bad('Equipment', n, `unknown type "${kind}"`); continue; } let u = id || 'row' + n; while (seen.has(sid + '.' + u)) u += 'x'; seen.add(sid + '.' + u); if (seen.size > 400) break;
+    s.items.push({ id: u, kind, name: name.slice(0, 40) || kind, x: v[0], z: v[1], w: v[2], d: v[3], h: v[4], rot: (num(r[9], -99, 99) || 0) & 3, ...(kind === 'gas' ? { b: Math.round(num(r[10], 1, 6) || 1) } : {}) }); }
+  const doors = []; for (const { r, n } of table(t.Doors, 'Door')) { const k = { left: 'l', right: 'r', back: 'b', front: 'f' }[r[1]?.trim().toLowerCase()], a = num(r[2], 0, 200), b = num(r[3], 0, 200); k && b > a ? doors.push([r[0].slice(0, 40), k, a, b]) : bad('Doors', n, 'wall or position not clear'); }
+  const flows = [], lines = {}; for (const { r, n } of table(t['Flow lines'], 'Flow')) { const x = num(r[3], -50, 250), z = num(r[4], -50, 250), c = r[1]?.trim(); if (Number.isNaN(x) || Number.isNaN(z) || !/^#[0-9a-f]{6}$/i.test(c)) { bad('Flow lines', n, 'color or position not clear'); continue; } const k = r[0] + '/' + r[2]; if (!lines[k]) flows.push([r[0].slice(0, 40), c, lines[k] = []]); lines[k].push([x, z]); }
+  return { site, ceiling: num(set['ceiling height'], 7, 30) || 10, door: num(set['door height'], 6, 12) || 7, secs, doors, flows };
+}
+let sheetNow = '', checking = false, slow = {}, turn = 0, sheetNote = '';
+async function checkSheet() {
+  if (checking || document.hidden && !renderer.xr.isPresenting || hands.some(h => h.move || h.pot) || drag?.move) return; checking = true;
+  try {
+    const tabs = ['Settings', 'Sections', 'Equipment', ...(turn++ % 3 ? [] : ['Doors', 'Flow lines'])], got = await Promise.all(tabs.map(readTab)), t = { ...slow }; tabs.forEach((n, i) => { t[n] = got[i]; }); slow = { Doors: t.Doors, 'Flow lines': t['Flow lines'] };
+    const notes = [], plan = planFrom(t, notes), key = JSON.stringify(plan), first = !sheetNow; sheetNote = notes.length ? `${notes.length} row${notes.length > 1 ? 's' : ''} left out. ${notes[0]}` : '';
+    if (key !== sheetNow) { const h = headWorld(); sheetNow = key; PLAN = plan; build(); const q = freeSpot(clamp(h.x, .3, SITE.w * FT - .3), clamp(h.z, .3, SITE.d * FT - .3)); if (q && !needsPlacing) standAt(...q); if (!first) say2(sheetNote || 'Kitchen updated from the sheet'); else if (sheetNote) say2(sheetNote); }
+    live('Live from your sheet' + (sheetNote ? '. ' + sheetNote : ''));
+  } catch (e) { const why = e.message.length > 12 ? e.message : 'The sheet could not be read, trying again'; live(why + (sheetNow ? '. Showing the last good layout.' : '. Showing the built-in layout.')); }
+  checking = false;
+}
+const live = t => { if ($('live').textContent !== t) $('live').textContent = t; };
+
+build(); { const q = freeSpot(Math.min(START.x, SITE.w - 1) * FT, Math.min(START.z, SITE.d - 1) * FT); standAt(...(q || [START.x * FT, START.z * FT]), START.yaw); } resize(); check(); window.appReady = true;
+checkSheet(); setInterval(checkSheet, CHECK_EVERY);
 let last = 0;
 renderer.setAnimationLoop((now, frame) => {
   const dt = Math.min(.05, (now - last) / 1000); last = now; outline.visible = ring.visible = false;
@@ -485,7 +552,7 @@ renderer.setAnimationLoop((now, frame) => {
   if (signMesh.visible) faceSigns(h);
   renderer.render(scene, camera);
 });
-window.kitchen = { THREE, renderer, scene, world, items, pots, walls, hands, rig, map, people, headWorld, standAt, blocked, aim, use, building, past, FT, setPitch(v) { pitch = v; } };
+window.kitchen = { THREE, renderer, scene, world, items, pots, walls, checkSheet, get plan() { return PLAN; }, get people() { return people; }, hands, rig, map, headWorld, standAt, blocked, aim, use, past, FT, setPitch(v) { pitch = v; } };
 </script>
 </body>
 </html>
