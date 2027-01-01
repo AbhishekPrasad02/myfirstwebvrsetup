@@ -2,24 +2,27 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Cube in my room</title>
+<title>Cubes in my room</title>
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <style>
 *{box-sizing:border-box}
 html,body{margin:0;height:100%;overflow:hidden;background:#f7c91e;color:#1b1b1b;font:20px/1.4 system-ui,sans-serif}
 canvas{position:fixed;inset:0;display:block}
 main{position:fixed;inset:auto 0 0;z-index:1;padding:24px;text-align:center}
-button{font:700 30px/1.1 system-ui,sans-serif;width:min(620px,100%);min-height:96px;border:0;border-radius:20px;background:#1b1b1b;color:#fff;cursor:pointer}
-button:hover{background:#3a3a3a}
-button:focus-visible{outline:4px solid #fff}
-button[hidden]{display:none}
-p{margin:14px auto 0;max-width:620px}
+#go{font:700 30px/1.1 system-ui,sans-serif;width:min(620px,100%);min-height:96px;border:0;border-radius:20px;background:#1b1b1b;color:#fff;cursor:pointer}
+#go:hover{background:#3a3a3a}
+#go:focus-visible{outline:4px solid #fff}
+[hidden]{display:none!important}
+label{display:inline-flex;align-items:center;gap:12px;min-height:48px;margin-top:10px;cursor:pointer}
+input{width:28px;height:28px;accent-color:#1b1b1b}
+p{margin:8px auto 0;max-width:620px}
 </style>
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.js"}}</script>
 </head>
 <body>
 <main>
-  <button id="go" hidden>Put the cube in my room</button>
+  <button id="go" hidden>Put the cubes in my room</button>
+  <label id="opt" hidden><input type="checkbox" id="real" checked> Let furniture hide the cubes</label>
   <p id="msg">Checking your device…</p>
 </main>
 <script>
@@ -29,119 +32,337 @@ window.addEventListener('error', e => { if (!window.cubeReady) document.getEleme
 <script type="module">
 import * as THREE from 'three';
 
-/* ---------- Change these to taste (metres and seconds) ---------- */
-const CUBE_SIZE = 0.4;
-const DISTANCE = 1.5;        // how far in front of you it appears
-const HEIGHT = 1.1;          // height of its centre above the floor
-const SECONDS_PER_TURN = 20;
+/* ---------- Change these to taste (metres) ---------- */
+const CUBES = [                       // add a line to get another cube
+  { color: '#e23d28', size: 0.15 },
+  { color: '#2a7de1', size: 0.15 },
+  { color: '#2f9e57', size: 0.15 },
+];
+const DISTANCE = 0.5, HEIGHT = 1.1;   // where the row of cubes first appears
+const SETTLE = 0.12;                  // let go this close above a surface and the cube sits down on it
+const PINCH_REACH = 0.03, FIST_REACH = 0.06; // how near a cube your hand must be to take it
 
-const go = document.getElementById('go'), msg = document.getElementById('msg');
+const go = document.getElementById('go'), msg = document.getElementById('msg'), opt = document.getElementById('opt'), real = document.getElementById('real');
 const say = t => { msg.textContent = t; };
+try { real.checked = localStorage.getItem('hide-behind-furniture') !== 'no'; } catch {}
+real.onchange = () => { try { localStorage.setItem('hide-behind-furniture', real.checked ? 'yes' : 'no'); } catch {} };
 
-const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true }); // alpha lets your room show through
+const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
 renderer.setClearColor(0, 0);
-renderer.shadowMap.enabled = true;
 renderer.xr.enabled = true;
 document.body.prepend(renderer.domElement);
+const scene = new THREE.Scene(), camera = new THREE.PerspectiveCamera(45, 1, 0.05, 50);
+const sun = new THREE.DirectionalLight('#fff', 2);
+sun.position.set(0.6, 2, 1);
+scene.add(sun, new THREE.HemisphereLight('#fff', '#8a8a8a', 2));
 
-const scene = new THREE.Scene();
-const camera = new THREE.PerspectiveCamera(45, 1, 0.05, 50);
-
-// A different colour and word on each side, so you always know which one you are looking at.
-function face(word, color, ink) {
-  const c = document.createElement('canvas'); c.width = c.height = 512;
+/* ---------- Cubes ---------- */
+const UP = new THREE.Vector3(0, 1, 0), box = new THREE.BoxGeometry(1, 1, 1), edges = new THREE.EdgesGeometry(box);
+function blobTexture() {
+  const c = document.createElement('canvas'); c.width = c.height = 128;
   const g = c.getContext('2d');
-  g.fillStyle = color; g.fillRect(0, 0, 512, 512);
-  g.strokeStyle = ink; g.lineWidth = 14; g.strokeRect(24, 24, 464, 464);
-  g.fillStyle = ink; g.font = '700 104px system-ui,sans-serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
-  g.fillText(word, 256, 264);
-  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
-  return new THREE.MeshStandardMaterial({ map: t, roughness: 0.6 });
+  g.filter = 'blur(10px)'; g.fillStyle = '#000'; g.fillRect(28, 28, 72, 72);
+  return new THREE.CanvasTexture(c);
 }
-const spot = new THREE.Group();   // stays fixed in your room
-scene.add(spot);
-const cube = new THREE.Mesh(new THREE.BoxGeometry(CUBE_SIZE, CUBE_SIZE, CUBE_SIZE), [
-  face('Right', '#2a7de1', '#fff'), face('Left', '#2f9e57', '#fff'),
-  face('Top', '#ffffff', '#1b1b1b'), face('Bottom', '#2b2f36', '#fff'),
-  face('Front', '#e23d28', '#fff'), face('Back', '#7b4bc4', '#fff')]);
-cube.position.y = HEIGHT; cube.castShadow = true;
-spot.add(cube);
+const blob = blobTexture(), blobGeo = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
+const cubes = CUBES.map(({ color, size }) => {
+  const mesh = new THREE.Mesh(box, new THREE.MeshStandardMaterial({ color, roughness: 0.55 }));
+  mesh.scale.setScalar(size);
+  const line = new THREE.LineSegments(edges, new THREE.LineBasicMaterial({ color: '#ffffff' }));
+  line.scale.setScalar(1.004); mesh.add(line);
+  const shade = new THREE.Mesh(blobGeo, new THREE.MeshBasicMaterial({ map: blob, transparent: true, depthWrite: false }));
+  scene.add(mesh, shade);
+  // `to` and `turn` are where the cube is heading; it eases there, which also smooths hand jitter.
+  return { mesh, line, shade, size, to: new THREE.Vector3(), turn: new THREE.Quaternion(), holder: null };
+});
 
-const shadow = new THREE.Mesh(new THREE.CircleGeometry(1.5, 48), new THREE.ShadowMaterial({ opacity: 0.35 }));
-shadow.rotation.x = -Math.PI / 2; shadow.receiveShadow = true;
-spot.add(shadow);
-const sun = new THREE.DirectionalLight('#fff', 2.2);
-sun.position.set(0.5, 3, 0.8); sun.castShadow = true; sun.shadow.mapSize.set(1024, 1024);
-Object.assign(sun.shadow.camera, { left: -1, right: 1, top: 1, bottom: -1, near: 0.1, far: 5 });
-spot.add(sun, sun.target, new THREE.HemisphereLight('#fff', '#999', 2));
+// Lays the cubes out in a row in front of a point, facing `yaw`.
+function layOut(x, y, z, yaw) {
+  cubes.forEach((c, i) => {
+    const side = (i - (cubes.length - 1) / 2) * 0.25;
+    c.to.set(x - Math.sin(yaw) * DISTANCE + Math.cos(yaw) * side, y + HEIGHT, z - Math.cos(yaw) * DISTANCE - Math.sin(yaw) * side);
+    c.turn.setFromAxisAngle(UP, yaw);
+    c.mesh.position.copy(c.to); c.mesh.quaternion.copy(c.turn);
+    c.holder = null;
+  });
+}
+
+/* ---------- Real surfaces: the floor, plus tables and shelves from your Quest room setup ---------- */
+let floorY = 0, surfaces = [], surfacesAt = -1e9;
+function readSurfaces(frame, space, now) {
+  if (!frame.detectedPlanes || now - surfacesAt < 500) return;
+  surfacesAt = now; surfaces = [];
+  for (const plane of frame.detectedPlanes) {
+    const pose = plane.orientation === 'horizontal' && frame.getPose(plane.planeSpace, space);
+    if (!pose) continue;
+    const m = new THREE.Matrix4().fromArray(pose.transform.matrix);
+    surfaces.push({ y: pose.transform.position.y, points: plane.polygon.map(p => new THREE.Vector3(p.x, p.y, p.z).applyMatrix4(m)) });
+  }
+}
+function inside(points, x, z) {
+  let yes = false;
+  for (let i = 0, j = points.length - 1; i < points.length; j = i++) {
+    const a = points[i], b = points[j];
+    if ((a.z > z) !== (b.z > z) && x < (b.x - a.x) * (z - a.z) / (b.z - a.z) + a.x) yes = !yes;
+  }
+  return yes;
+}
+// Height of the highest thing under (x, z) that is no higher than `limit`. Pass a cube to also count the other cubes.
+function surfaceUnder(x, z, limit, self) {
+  let best = floorY;
+  for (const s of surfaces) if (s.y <= limit && s.y > best && inside(s.points, x, z)) best = s.y;
+  if (self) for (const c of cubes) {
+    if (c === self || c.holder) continue;
+    const top = c.to.y + c.size / 2, reach = (c.size + self.size) / 2 * 0.9;
+    const d = new THREE.Vector3(x - c.to.x, 0, z - c.to.z).applyQuaternion(c.turn.clone().invert());
+    if (top <= limit && top > best && Math.abs(d.x) < reach && Math.abs(d.z) < reach) best = top;
+  }
+  return best;
+}
+function letGo(c) {
+  c.holder = null;
+  const bottom = c.to.y - c.size / 2, under = surfaceUnder(c.to.x, c.to.z, bottom + 0.06, c);
+  if (bottom - under < SETTLE) {
+    // Stand it flat: turn whichever side is nearest to up until it points straight up.
+    const back = UP.clone().applyQuaternion(c.turn.clone().invert());
+    const k = ['x', 'y', 'z'].reduce((m, a) => Math.abs(back[a]) > Math.abs(back[m]) ? a : m, 'x');
+    const axis = new THREE.Vector3(); axis[k] = Math.sign(back[k]);
+    c.turn.premultiply(new THREE.Quaternion().setFromUnitVectors(axis.applyQuaternion(c.turn), UP));
+    // After tipping, `turn` can have any side on top; only the heading matters, so keep the cube's shape rule simple.
+    const f = new THREE.Vector3(...(k === 'x' ? [0, 0, 1] : [1, 0, 0])).applyQuaternion(c.turn);
+    c.turn.setFromAxisAngle(UP, Math.atan2(-f.z, f.x));
+    c.to.y = under + c.size / 2;
+    click(260);
+  } else click(360);
+}
+
+/* ---------- Sound: a small click when you take or place a cube ---------- */
+let audio;
+function click(f) {
+  if (!audio) return;
+  const o = audio.createOscillator(), g = audio.createGain(), t = audio.currentTime;
+  o.frequency.setValueAtTime(f, t); o.frequency.exponentialRampToValueAtTime(f / 2, t + 0.07);
+  g.gain.setValueAtTime(0.2, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.09);
+  o.connect(g).connect(audio.destination); o.start(t); o.stop(t + 0.1);
+}
+
+/* ---------- Your hands as invisible cut-outs: where a hand is in front of a cube, the real hand shows ---------- */
+const FINGERS = ['index-finger', 'middle-finger', 'ring-finger', 'pinky-finger'];
+const BONES = [['wrist', 'thumb-metacarpal'], ['thumb-metacarpal', 'thumb-phalanx-proximal'], ['thumb-phalanx-proximal', 'thumb-phalanx-distal'], ['thumb-phalanx-distal', 'thumb-tip'], ['thumb-metacarpal', 'index-finger-metacarpal'], ['thumb-phalanx-proximal', 'index-finger-phalanx-proximal']];
+FINGERS.forEach((f, i) => {
+  const chain = ['wrist', `${f}-metacarpal`, `${f}-phalanx-proximal`, `${f}-phalanx-intermediate`, `${f}-phalanx-distal`, `${f}-tip`];
+  for (let k = 1; k < chain.length; k++) BONES.push([chain[k - 1], chain[k]]);
+  if (i) for (const part of ['metacarpal', 'phalanx-proximal']) BONES.push([`${FINGERS[i - 1]}-${part}`, `${f}-${part}`]); // fills the palm
+});
+const cutout = new THREE.MeshBasicMaterial({ colorWrite: false });
+const ball = new THREE.SphereGeometry(1, 12, 8), rod = new THREE.CylinderGeometry(1, 1, 1, 12);
+const FOREARM = 0.28;
+
+const A = new THREE.Vector3(), B = new THREE.Vector3(), D = new THREE.Vector3(), Q = new THREE.Quaternion(), M = new THREE.Matrix4(), S = new THREE.Vector3();
+const pointers = [0, 1].map(i => {
+  const hand = renderer.xr.getHand(i), grip = renderer.xr.getControllerGrip(i), ray = renderer.xr.getController(i);
+  scene.add(hand, grip, ray);
+  const balls = new THREE.InstancedMesh(ball, cutout, 26), rods = new THREE.InstancedMesh(rod, cutout, BONES.length + 1);
+  for (const m of [balls, rods]) { m.count = 0; m.frustumCulled = false; m.renderOrder = -1; scene.add(m); } // drawn first, so it masks the cubes
+  const p = { hand, grip, balls, rods, connected: false, isHand: false, buttons: 0, kind: null, held: null, lostAt: 0,
+    at: new THREE.Vector3(), rot: new THREE.Quaternion(), fist: new THREE.Vector3(), offset: new THREE.Vector3(), twist: new THREE.Quaternion() };
+  ray.addEventListener('connected', e => { p.connected = true; p.isHand = !!e.data.hand; });
+  ray.addEventListener('disconnected', () => { p.connected = false; p.buttons = 0; });
+  for (const n of ['select', 'squeeze']) {
+    ray.addEventListener(n + 'start', () => { p.buttons++; });
+    ray.addEventListener(n + 'end', () => { p.buttons = Math.max(0, p.buttons - 1); });
+  }
+  return p;
+});
+
+function drawCutout(p) {
+  const j = p.hand.joints, pad = 1.08;
+  let n = 0;
+  for (const k in j) if (j[k].visible && n < 25) {
+    const r = (j[k].jointRadius || 0.008) * pad;
+    p.balls.setMatrixAt(n++, M.makeScale(r, r, r).setPosition(j[k].position));
+  }
+  p.balls.count = n;
+  n = 0;
+  const link = (a, b, r) => {
+    D.subVectors(b, a); const len = D.length();
+    if (len < 1e-4) return;
+    p.rods.setMatrixAt(n++, M.compose(A.copy(a).addScaledVector(D, 0.5), Q.setFromUnitVectors(UP, D.divideScalar(len)), S.set(r, len, r)));
+  };
+  for (const [a, b] of BONES) if (j[a]?.visible && j[b]?.visible)
+    link(j[a].position, j[b].position, Math.min(j[a].jointRadius || 0.008, j[b].jointRadius || 0.008) * pad);
+  const w = j.wrist, m = j['middle-finger-metacarpal'] ;
+  if (w?.visible && m?.visible) {
+    const elbow = B.subVectors(w.position, j['middle-finger-phalanx-proximal'].position).normalize().multiplyScalar(FOREARM).add(w.position).clone();
+    link(w.position, elbow, 0.032);
+  }
+  p.rods.count = n;
+  p.balls.instanceMatrix.needsUpdate = p.rods.instanceMatrix.needsUpdate = true;
+}
+
+/* ---------- Grabbing: pinch, close your fist, or squeeze a controller ---------- */
+// Returns the grips being made right now, or null if the hand can't be seen.
+function readPointer(p) {
+  p.balls.count = p.rods.count = 0;
+  if (!p.connected) return null;
+  if (!p.isHand) {
+    if (!p.grip.visible) return null;
+    p.at.copy(p.grip.position); p.rot.copy(p.grip.quaternion); p.fist.copy(p.at);
+    return { button: p.buttons > 0 };
+  }
+  const j = p.hand.joints, thumb = j['thumb-tip'], index = j['index-finger-tip'], wrist = j.wrist, knuckle = j['middle-finger-phalanx-proximal'];
+  if (![thumb, index, wrist, knuckle].every(x => x?.visible)) return null;
+  drawCutout(p);
+  const gap = thumb.position.distanceTo(index.position), palm = wrist.position.distanceTo(knuckle.position);
+  const curl = ['middle-finger-tip', 'ring-finger-tip', 'pinky-finger-tip'].reduce((s, k) => s + j[k].position.distanceTo(wrist.position), 0) / 3 / palm;
+  p.at.addVectors(thumb.position, index.position).multiplyScalar(0.5);
+  p.fist.addVectors(knuckle.position, j['middle-finger-tip'].position).multiplyScalar(0.5);
+  p.rot.copy(wrist.quaternion);
+  // Each grip lets go later than it takes hold, so a cube doesn't slip out by accident.
+  return { pinch: gap < (p.kind === 'pinch' ? 0.04 : 0.02), fist: curl < (p.kind === 'fist' ? 1.45 : 1.2) };
+}
+function gapTo(c, point) { // distance from a point to the cube's surface, 0 when inside
+  const v = A.copy(point).sub(c.mesh.position).applyQuaternion(Q.copy(c.mesh.quaternion).invert()), h = c.size / 2;
+  return Math.hypot(Math.max(0, Math.abs(v.x) - h), Math.max(0, Math.abs(v.y) - h), Math.max(0, Math.abs(v.z) - h));
+}
+function nearest(point, reach) {
+  let best = null, d = reach;
+  for (const c of cubes) { const g = gapTo(c, point); if (g < d || (g === 0 && best && c.mesh.position.distanceTo(point) < best.mesh.position.distanceTo(point))) { best = c; d = g; } }
+  return best;
+}
+function take(p, c) {
+  if (c.holder) c.holder.held = null;      // passing it from one hand to the other
+  c.holder = p; p.held = c;
+  const inv = p.rot.clone().invert();
+  p.offset.subVectors(c.mesh.position, p.at).applyQuaternion(inv);
+  p.twist.copy(inv).multiply(c.mesh.quaternion);
+  click(520);
+}
+function drop(p) { const c = p.held; p.held = null; if (c) letGo(c); }
+
+function updatePointer(p, now) {
+  const grips = readPointer(p);
+  if (!grips) {
+    // Cameras lose a hand now and then: keep hold briefly before letting go.
+    p.lostAt ||= now;
+    if (now - p.lostAt > 700) { drop(p); p.kind = null; }
+    return;
+  }
+  p.lostAt = 0;
+  if (p.kind && !grips[p.kind]) { drop(p); p.kind = null; }
+  if (!p.kind) {
+    const kind = Object.keys(grips).find(k => grips[k]) ?? null;
+    const c = nearest(p.at, PINCH_REACH + (p.isHand ? 0 : 0.05)) ?? (p.isHand ? nearest(p.fist, FIST_REACH) : null);
+    if (c) c.near = true;
+    if (kind) { p.kind = kind; if (c) take(p, c); }
+  }
+  if (p.held) {
+    p.held.to.copy(p.offset).applyQuaternion(p.rot).add(p.at);
+    p.held.turn.copy(p.rot).multiply(p.twist);
+  }
+}
+function updateCubes(dt) {
+  for (const c of cubes) {
+    const k = 1 - Math.exp(-dt * (c.holder ? 35 : 14));
+    c.mesh.position.lerp(c.to, k); c.mesh.quaternion.slerp(c.turn, k);
+    c.line.material.color.set(c.holder ? '#f7c91e' : '#ffffff'); c.line.visible = !!c.holder || !!c.near;
+    c.near = false;
+    // A soft shadow on whatever is underneath shows how high the cube is.
+    const p = c.mesh.position, y = surfaceUnder(p.x, p.z, p.y), h = Math.max(0, p.y - c.size / 2 - y), e = c.size * (1.75 + h);
+    D.set(0, 0, 1).applyQuaternion(c.mesh.quaternion);
+    c.shade.position.set(p.x, y + 0.003, p.z); c.shade.rotation.y = Math.atan2(D.x, D.z); c.shade.scale.set(e, 1, e);
+    c.shade.material.opacity = 0.6 / (1 + h * 2.5);
+  }
+}
+
+/* ---------- Furniture hiding cubes, from the headset's depth sensor ---------- */
+let depthTuned = false;
+function tuneDepth() {
+  if (depthTuned || !renderer.xr.hasDepthSensing()) return;
+  const m = renderer.xr.getDepthSensingMesh();
+  if (!m) return;
+  depthTuned = true;
+  // The sensor is a little noisy. Pushing the real world back 3% stops a table from nibbling at a cube that sits on it.
+  m.material.fragmentShader = m.material.fragmentShader.replace(/gl_FragDepth = (texture\(.*\)\.r);/g, 'float d = $1; gl_FragDepth = d <= 0.0 ? 1.0 : 1.0 - (1.0 - d) * 0.97;');
+  m.material.needsUpdate = true;
+}
 
 /* ---------- Entering the room ---------- */
 let needsPlacing = false, mode = null, floorKnown = true, starting = false;
-
 async function start() {
   if (!mode || starting || renderer.xr.isPresenting) return;
   starting = true; say('Starting…');
+  audio ||= new (window.AudioContext || window.webkitAudioContext)(); audio.resume();
   try {
-    const session = await navigator.xr.requestSession(mode, { optionalFeatures: ['local-floor'] });
+    const init = { optionalFeatures: ['local-floor', 'hand-tracking', 'plane-detection'] };
+    if (mode === 'immersive-ar' && real.checked) {
+      init.optionalFeatures.push('depth-sensing');
+      init.depthSensing = { usagePreference: ['gpu-optimized'], dataFormatPreference: ['unsigned-short', 'float32', 'luminance-alpha'] };
+    }
+    const session = await navigator.xr.requestSession(mode, init);
     floorKnown = await session.requestReferenceSpace('local-floor').then(() => true, () => false);
     renderer.xr.setReferenceSpaceType(floorKnown ? 'local-floor' : 'local');
-    needsPlacing = true;
-    session.addEventListener('end', () => { spot.position.set(0, 0, 0); spot.rotation.y = 0; say('Tap to go back in.'); setTimeout(resize); });
+    needsPlacing = true; depthTuned = false; surfaces = []; surfacesAt = -1e9;
+    session.addEventListener('end', () => {
+      for (const p of pointers) { p.held = p.kind = null; p.connected = false; p.buttons = 0; p.balls.count = p.rods.count = 0; }
+      surfaces = []; home(); say('Tap to go back in.'); setTimeout(resize);
+    });
     await renderer.xr.setSession(session);
-    renderer.xr.getReferenceSpace().addEventListener('reset', () => { needsPlacing = true; });
-  } catch (e) {
-    say(`The headset said no: ${e.name}: ${e.message}`);
-  }
+    renderer.xr.getReferenceSpace().addEventListener('reset', () => { needsPlacing = true; }); // holding the Meta button brings the cubes back
+  } catch (e) { say(`The headset said no: ${e.name}: ${e.message}`); }
   starting = false;
 }
 go.onclick = start;
 
 async function check() {
-  const url = location.href.split('?')[0];
   if (!isSecureContext) return say(`This address is not secure, so 3D is blocked. It has to start with https:// (now: ${location.protocol}//).`);
-  if (!navigator.xr) return say(self !== top
+  const framed = self !== top, none = framed
     ? 'This page is inside another page, which blocks 3D. Open its own https:// address in the Quest browser.'
-    : 'This browser has no 3D headset support. Open this same address in the browser on your Quest.');
+    : 'No headset found here. Open this same address in the browser on your Quest.';
+  if (!navigator.xr) return say(none);
   const ok = m => navigator.xr.isSessionSupported(m).catch(() => false);
-  if (await ok('immersive-ar')) mode = 'immersive-ar';
-  else if (await ok('immersive-vr')) { mode = 'immersive-vr'; go.textContent = 'See the cube in VR'; }
-  if (!mode) return say(self !== top
-    ? 'This page is inside another page, which blocks 3D. Open its own https:// address in the Quest browser.'
-    : 'No headset found here. Open this same address in the browser on your Quest.');
+  if (await ok('immersive-ar')) { mode = 'immersive-ar'; opt.hidden = false; }
+  else if (await ok('immersive-vr')) { mode = 'immersive-vr'; go.textContent = 'See the cubes in VR'; }
+  if (!mode) return say(none);
   go.hidden = false;
-  say('Stand with clear space in front of you, then tap.');
-  navigator.xr.addEventListener('sessiongranted', start); // lets some launchers skip the tap
+  say('Pinch a cube or close your hand on it, carry it, and let go.');
+  navigator.xr.addEventListener('sessiongranted', start);
 }
-
-// Once, at the start: put the cube in front of you. After that it never follows you.
-function place(frame) {
-  const pose = frame.getViewerPose(renderer.xr.getReferenceSpace());
+function place(frame, space) {
+  const pose = frame.getViewerPose(space);
   if (!pose) return;
   const { position: p, orientation: o } = pose.transform;
-  const d = new THREE.Vector3(0, 0, -1).applyQuaternion(new THREE.Quaternion(o.x, o.y, o.z, o.w));
-  const yaw = Math.atan2(-d.x, -d.z);
-  spot.position.set(p.x - Math.sin(yaw) * DISTANCE, floorKnown ? 0 : p.y - 1.6, p.z - Math.cos(yaw) * DISTANCE);
-  spot.rotation.y = yaw;
+  D.set(0, 0, -1).applyQuaternion(Q.set(o.x, o.y, o.z, o.w));
+  floorY = floorKnown ? 0 : p.y - 1.6;
+  for (const q of pointers) q.held = null;
+  layOut(p.x, floorY, p.z, Math.atan2(-D.x, -D.z));
   needsPlacing = false;
 }
-
+function home() { floorY = 0; layOut(0, 0, DISTANCE, 0); }
 function resize() {
   if (renderer.xr.isPresenting) return;
   camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
-  camera.position.set(0, 1.6, 1.9); camera.rotation.set(0, 0, 0); camera.lookAt(0, HEIGHT - 0.12, 0);
+  camera.position.set(0.25, 1.45, 1.15); camera.lookAt(0, HEIGHT - 0.12, 0);
   renderer.setSize(innerWidth, innerHeight);
 }
-addEventListener('resize', resize); resize(); check();
+addEventListener('resize', resize); home(); resize(); check();
 window.cubeReady = true;
 
+let last = 0;
 renderer.setAnimationLoop((now, frame) => {
-  if (needsPlacing && frame) place(frame);
-  cube.visible = shadow.visible = !needsPlacing;
-  cube.rotation.y = now / 1000 / SECONDS_PER_TURN * Math.PI * 2;
+  const dt = Math.min(0.1, (now - last) / 1000); last = now;
+  if (frame && renderer.xr.isPresenting) {
+    const space = renderer.xr.getReferenceSpace();
+    if (needsPlacing) place(frame, space);
+    readSurfaces(frame, space, now);
+    tuneDepth();
+    if (!needsPlacing) for (const p of pointers) updatePointer(p, now);
+  }
+  updateCubes(dt);
   renderer.render(scene, camera);
 });
-window.cubeDebug = { renderer, spot, cube };
+window.cubeDebug = { THREE, renderer, scene, cubes, pointers, setSurfaces(s) { surfaces = s; surfacesAt = 1e12; } };
 </script>
 </body>
 </html>
